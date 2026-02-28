@@ -1,0 +1,54 @@
+# ========================
+# Keil MDK-ARM (uVision 5)
+# ========================
+  .vscode/
+# Project files (user-specific)
+*.uvopt
+*.uvoptx
+*.uvgui*
+*.uvguix*
+!*.uvprojx.template  # keep template if exists
+
+# Build outputs
+*.axf
+*.elf
+*.map
+*.lnp
+*.dep
+*.crf
+*.o
+*.d
+*.lst
+*.sct
+*.tra
+*.bak
+
+# Output directories (direct names, no *)
+Objects/
+Listings/
+
+# HTML reports
+*build_log*.htm
+*.htm               # optional: remove if you have doc HTMLs
+
+# Binaries
+*.bin
+*.hex
+*.srec
+*.mot
+
+# RTE temp files (keep config .h/.c!)
+MDK-ARM/*/RTE/_*/.*.bak
+MDK-ARM/*/RTE/_*/.*.tmp
+MDK-ARM/*/RTE/_*/RTE_Components.h.*
+
+# Logs
+MDK-ARM/.vscode/*.log
+JLinkLog.txt
+JLinkSettings.ini
+
+# Editor temp
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

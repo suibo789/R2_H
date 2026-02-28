@@ -1,0 +1,144 @@
+#ifndef __MOTOR_3508_H
+#define __MOTOR_3508_H
+
+#include "stm32f4xx_hal.h"
+#include <stdint.h>
+#include "can.h"
+// 3508电机硬件参数
+#define ENCODER_MAX       8192    // 编码器分辨率（一圈脉冲数）
+#define PWM_MAX           16384   // 最大PWM输出（3508电调范围）
+#define PWM_MIN          -16384   // 最小PWM输出
+
+#define CAN_CTRL_ID_M1M4    0x200   // 控制物理ID 1-4号电机
+#define CAN_CTRL_ID_M5M8    0x1FF   // 控制物理ID 5-8号电机
+
+// 电机反馈ID基地址
+#define CAN_3508_FEEDBACK_BASE 0x201  // 电机反馈ID基地址
+
+// 1. 定义12个逻辑电机ID
+typedef enum {
+    MOTOR_LOGIC_1 = 0,  // CAN1, 物理ID=1
+    MOTOR_LOGIC_2,      // CAN1, 物理ID=2
+    MOTOR_LOGIC_3,      // CAN1, 物理ID=3
+    MOTOR_LOGIC_4,      // CAN1, 物理ID=4
+    MOTOR_LOGIC_5,      // CAN1, 物理ID=5
+    MOTOR_LOGIC_6,      // CAN1, 物理ID=6
+    MOTOR_LOGIC_7,      // CAN2, 物理ID=1  <-- 映射
+    MOTOR_LOGIC_8,      // CAN2, 物理ID=2  <-- 映射
+    MOTOR_LOGIC_9,      // CAN2, 物理ID=3  <-- 映射
+    MOTOR_LOGIC_10,     // CAN2, 物理ID=4  <-- 映射
+    MOTOR_LOGIC_11,     // CAN2, 物理ID=5  <-- 映射
+    MOTOR_LOGIC_12,     // CAN2, 物理ID=6  <-- 映射
+    MOTOR_LOGIC_COUNT   // 电机总数
+} Motor_Logic_ID;
+
+// 2. 定义每个逻辑电机对应的CAN总线和物理ID
+typedef struct {
+    CAN_HandleTypeDef* can_handle;
+    uint8_t physical_id;
+} Motor_ID_Mapping;
+
+// 这个数组是软件层面的核心映射表
+static const Motor_ID_Mapping motor_id_map[MOTOR_LOGIC_COUNT] = {
+    // CAN1 电机
+    {&hcan1, 1},  // MOTOR_LOGIC_1
+    {&hcan1, 2},  // MOTOR_LOGIC_2
+    {&hcan1, 3},  // MOTOR_LOGIC_3
+    {&hcan1, 4},  // MOTOR_LOGIC_4
+    {&hcan1, 5},  // MOTOR_LOGIC_5
+    {&hcan1, 6},  // MOTOR_LOGIC_6
+    // CAN2 电机 (物理ID 1-6 映射到逻辑ID 7-12)
+    {&hcan2, 1},  // MOTOR_LOGIC_7
+    {&hcan2, 2},  // MOTOR_LOGIC_8
+    {&hcan2, 3},  // MOTOR_LOGIC_9
+    {&hcan2, 4},  // MOTOR_LOGIC_10
+    {&hcan2, 5},  // MOTOR_LOGIC_11
+    {&hcan2, 6},  // MOTOR_LOGIC_12
+};
+// 每个总线的控制ID映射
+typedef struct {
+    uint16_t ctrl_id1;  // 控制物理ID 1-4 → 固定0x200
+    uint16_t ctrl_id2;  // 控制物理ID 5-8 → 固定0x1FF
+} CAN_Ctrl_ID_Map;
+
+// CAN1和CAN2的控制ID
+static const CAN_Ctrl_ID_Map can_ctrl_id_map[] = {
+    {0x200, 0x1FF},  // CAN1控制ID
+    {0x200, 0x1FF}   // CAN2控制ID（总线独立，ID可重复）
+};
+
+// 电机数量定义
+#define CAN1_MOTOR_COUNT 6  // CAN1控制6个电机
+#define CAN2_MOTOR_COUNT 6  // CAN2控制6个电机
+#define TOTAL_MOTOR_COUNT (CAN1_MOTOR_COUNT + CAN2_MOTOR_COUNT)
+// PID控制模式
+typedef enum {
+    PID_POSITION = 0,  // 位置式PID
+    PID_VELOCITY       // 速度式PID（增量式）
+} PID_Mode;
+
+// PID参数结构体
+typedef struct {
+    PID_Mode mode;         // 控制模式
+    float kp;              // 比例系数
+    float ki;              // 积分系数
+    float kd;              // 微分系数
+    float max_out;         // 输出最大值（限幅）
+    float max_iout;        // 积分项最大值（防饱和）
+    float target;          // 目标值
+    float feedback;        // 反馈值
+    float output;          // 输出值
+    float p_out;           // 比例项输出
+    float i_out;           // 积分项输出
+    float d_out;           // 微分项输出
+    float error[3];        // 误差缓存（0:当前,1:上一次,2:上上次）
+} PID_HandleTypeDef;
+
+// 单电机状态结构体
+typedef struct {
+    uint16_t ecd;          // 当前编码器值（0~8191）
+    int16_t speed;         // 当前转速（dps）
+    int16_t current;       // 当前电流（mA）
+    uint8_t temp;          // 温度（℃）
+    int32_t total_ecd;     // 总编码器值（累计圈数，处理溢出）
+    uint16_t last_ecd;     // 上一次编码器值
+    int16_t target_speed;  // 目标转速（dps）
+    int16_t target_angle;  // 目标角度（度，角度环用）
+    int16_t output;        // 当前PWM输出
+    uint8_t init_flag;     // 初始化标志（0:未初始化,1:已初始化）
+} Motor3508_HandleTypeDef;
+
+// 12电机集合结构体
+typedef struct {
+    Motor3508_HandleTypeDef motors[MOTOR_LOGIC_COUNT];
+} Motor3508_GroupTypeDef;
+
+// 12电机PID参数集合
+typedef struct {
+    PID_HandleTypeDef speed_pid[MOTOR_LOGIC_COUNT];
+    PID_HandleTypeDef angle_pid[MOTOR_LOGIC_COUNT];
+} Motor3508_PIDGroupTypeDef;
+
+
+// 全局变量声明
+extern CAN_HandleTypeDef hcan1;                     // CAN句柄
+extern CAN_HandleTypeDef hcan2;
+extern Motor3508_GroupTypeDef motor3508_group;      // 12电机集合
+extern Motor3508_PIDGroupTypeDef motor3508_pid;     // 12电机PID参数集合
+
+// 函数声明
+void Motor3508_PID_Init(void);
+float Motor3508_SpeedPID_Calc(PID_HandleTypeDef *pid, int16_t target, int16_t feedback);
+float Motor3508_AnglePID_Calc(PID_HandleTypeDef *pid, int32_t target, int32_t feedback);
+void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *data); // 增加hcan参数
+void Motor3508_CalcTotalECD(Motor3508_HandleTypeDef *motor);
+void Motor3508_SpeedControl(void);
+void Motor3508_AngleControl(void);
+// 废弃旧的发送函数，使用新的、基于逻辑ID的函数
+// void Motor3508_SendCmd_CAN1(...);
+// void Motor3508_SendCmd_CAN2(...);
+void Motor3508_Send_All_Cmd(void); // 新的发送函数
+void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//脉塔电机的绝对位置发送函数
+void CAN2_Send_SpeedControlCmd(int32_t speedControl);//脉塔电机的速度控制发送函数
+
+#endif
