@@ -64,6 +64,7 @@
 extern CAN_HandleTypeDef hcan1;
 extern CAN_HandleTypeDef hcan2;
 extern DMA_HandleTypeDef hdma_usart2_rx;
+extern DMA_HandleTypeDef hdma_usart3_rx;
 extern UART_HandleTypeDef huart2;
 extern UART_HandleTypeDef huart3;
 extern TIM_HandleTypeDef htim6;
@@ -74,10 +75,14 @@ extern TIM_HandleTypeDef htim6;
 /* USER CODE BEGIN EV */
 uint8_t usart2_rx_buf[16] = {0};  // ���ջ��������㹻��"6000\n"��
 uint8_t usart2_rx_idx = 0;       // ��������
-volatile uint8_t usart2_rx_dma_flag = 0; 
+volatile uint8_t usart2_rx_dma_flag = 0;
 extern uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];
 extern volatile uint8_t current_buf_idx;
 extern void ELRSDataProcess(const uint8_t *rdata);
+extern uint8_t usart3_rx_buffer[32];  // USART3接收缓冲区
+extern volatile uint16_t usart3_rx_len;  // USART3接收数据长度
+extern volatile uint8_t usart3_rx_flag;  // USART3接收完成标志
+extern volatile uint16_t usart3_total_rx_len;  // USART3累积接收长度
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -180,6 +185,20 @@ void DebugMon_Handler(void)
 
 /**
   * @brief This function handles DMA1 stream1 global interrupt.
+  */
+void DMA1_Stream1_IRQHandler(void)
+{
+  /* USER CODE BEGIN DMA1_Stream1_IRQn 0 */
+
+  /* USER CODE END DMA1_Stream1_IRQn 0 */
+  HAL_DMA_IRQHandler(&hdma_usart3_rx);
+  /* USER CODE BEGIN DMA1_Stream1_IRQn 1 */
+
+  /* USER CODE END DMA1_Stream1_IRQn 1 */
+}
+
+/**
+  * @brief This function handles DMA1 stream5 global interrupt.
   */
 void DMA1_Stream5_IRQHandler(void)
 {
@@ -341,10 +360,101 @@ void USART2_IRQHandler(void)
 void USART3_IRQHandler(void)
 {
     /* USER CODE BEGIN USART3_IRQn 0 */
-    // 基本的RXNE中断处理，防止中断挂起
-    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_RXNE) != RESET) {
-        uint8_t temp;
-        HAL_UART_Receive(&huart3, &temp, 1, 0);  // 读取并丢弃数据
+    // DMA + Idle interrupt handler
+    static uint16_t usart3_total_len = 0;  // Accumulated receive length
+    static uint8_t usart3_accum_buf[64];   // Accumulation buffer (larger)
+
+    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) != RESET) {
+        __HAL_UART_CLEAR_IDLEFLAG(&huart3);  // Clear IDLE flag
+
+        // Stop DMA transfer
+        HAL_UART_DMAStop(&huart3);
+
+        // Calculate received data length
+        uint32_t dma_counter = __HAL_DMA_GET_COUNTER(&hdma_usart3_rx);
+        uint16_t this_rx_len = 32 - dma_counter;  // USART3_FRAME_LENGTH = 32
+
+        // Get current buffer
+        uint8_t *current_dma_buf = (usart3_current_buffer == 0) ? usart3_rx_buffer : usart3_rx_buffer2;
+
+        if (this_rx_len > 0) {
+            // Check if this is an orphaned single digit (from previous frame)
+            // Pattern: single digit '0'-'9' at position 0, accumulated length was 0
+            if (this_rx_len == 1 && usart3_total_len == 0 &&
+                current_dma_buf[0] >= '0' && current_dma_buf[0] <= '9') {
+                // Don't add to accumulation buffer, just ignore
+            } else if (usart3_total_len + this_rx_len <= 64) {
+                // Copy to accumulation buffer
+                memcpy(&usart3_accum_buf[usart3_total_len], current_dma_buf, this_rx_len);
+                usart3_total_len += this_rx_len;
+            } else {
+                // Accumulation buffer overflow, reset
+                usart3_total_len = 0;
+                memset(usart3_accum_buf, 0, 64);
+            }
+        }
+
+        // Check if newline received (data frame end)
+        uint8_t frame_complete = 0;
+        uint16_t newline_pos = 0xFFFF;
+        for (uint16_t i = 0; i < usart3_total_len; i++) {
+            if (usart3_accum_buf[i] == 0x0A) {  // Found newline
+                frame_complete = 1;
+                newline_pos = i;
+                break;
+            }
+        }
+
+        // If complete frame received, parse and reset accumulation buffer
+        if (frame_complete) {
+            TinyF_Parse_Frame(usart3_accum_buf, usart3_total_len);
+
+            // Keep only data after the newline (handle cross-frame data)
+            uint16_t remaining_len = usart3_total_len - newline_pos - 1;
+            if (remaining_len > 0) {
+                // Move remaining data to buffer start
+                memmove(usart3_accum_buf, &usart3_accum_buf[newline_pos + 1], remaining_len);
+                usart3_total_len = remaining_len;
+            } else {
+                usart3_total_len = 0;
+            }
+        }
+
+        // Restart DMA receive with double buffer
+        // Switch to next buffer
+        usart3_current_buffer ^= 1;  // Toggle between 0 and 1
+        uint8_t *next_dma_buf = (usart3_current_buffer == 0) ? usart3_rx_buffer : usart3_rx_buffer2;
+
+        // Step 1: Disable USART DMA request first
+        CLEAR_BIT(huart3.Instance->CR3, USART_CR3_DMAR);
+
+        // Step 2: Disable DMA
+        __HAL_DMA_DISABLE(&hdma_usart3_rx);
+
+        // Step 3: Clear DMA flags
+        __HAL_DMA_CLEAR_FLAG(&hdma_usart3_rx, __HAL_DMA_GET_TE_FLAG_INDEX(&hdma_usart3_rx));
+        __HAL_DMA_CLEAR_FLAG(&hdma_usart3_rx, __HAL_DMA_GET_TC_FLAG_INDEX(&hdma_usart3_rx));
+        __HAL_DMA_CLEAR_FLAG(&hdma_usart3_rx, __HAL_DMA_GET_HT_FLAG_INDEX(&hdma_usart3_rx));
+        __HAL_DMA_CLEAR_FLAG(&hdma_usart3_rx, __HAL_DMA_GET_DME_FLAG_INDEX(&hdma_usart3_rx));
+        __HAL_DMA_CLEAR_FLAG(&hdma_usart3_rx, __HAL_DMA_GET_FE_FLAG_INDEX(&hdma_usart3_rx));
+
+        // Step 4: Wait for DMA to be fully disabled (check EN bit)
+        uint32_t timeout = 1000;
+        while ((hdma_usart3_rx.Instance->CR & DMA_SxCR_EN) && (timeout-- > 0));
+
+        // Step 5: Clear the next buffer before use
+        memset(next_dma_buf, 0, 32);
+
+        // Step 6: Reconfigure DMA registers
+        hdma_usart3_rx.Instance->PAR = (uint32_t)&huart3.Instance->DR;
+        hdma_usart3_rx.Instance->M0AR = (uint32_t)next_dma_buf;
+        hdma_usart3_rx.Instance->NDTR = 32;
+
+        // Step 7: Re-enable DMA
+        __HAL_DMA_ENABLE(&hdma_usart3_rx);
+
+        // Step 8: Enable USART3 DMA request
+        SET_BIT(huart3.Instance->CR3, USART_CR3_DMAR);
     }
     /* USER CODE END USART3_IRQn 0 */
     HAL_UART_IRQHandler(&huart3);

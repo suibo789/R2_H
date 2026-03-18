@@ -16,6 +16,11 @@
   ******************************************************************************
   */
 /* USER CODE END Header */
+
+#ifndef STM32F407xx
+#define STM32F407xx
+#endif
+
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "cmsis_os.h"
@@ -29,7 +34,7 @@
 #include <stdio.h>
 #include "rc.h"
 #include "motor_3508.h"
-#include "W5500_USER.h"  // ����W5500ͷ�ļ�
+#include "W5500_USER.h"  // 添加W5500头文件
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -98,24 +103,45 @@ int main(void)
   MX_DMA_Init();
   MX_USART3_UART_Init();
   MX_CAN1_Init();
-  MX_CAN2_Init();  // ����CAN2��ʼ������
+  MX_CAN2_Init();  // 添加CAN2初始化调用
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-//	
+//
 
-// �����ʱ�ӳ�ʼ��������main������ʼ������
-__HAL_RCC_TIM2_CLK_ENABLE();
-  // PID��ʼ��
+  // 在你的时钟初始化函数或main函数开始处添加
+  __HAL_RCC_TIM2_CLK_ENABLE();
+  // PID初始化
   Motor3508_PID_Init();
-	ELRS_UART2_Start();
-	
-	// W5500��ʼ��
-    System_Initialization();  // ��ʼ��GPIO��SPI����ʱ����
-    Load_Net_Parameters_Server();  // ���ط�����ģʽ�������
-    W5500_Hardware_Reset();  // Ӳ����λW5500
-    W5500_Initialization();  // W5500������ʼ��
-    
-  
+  ELRS_UART2_Start();
+
+  //W5500初始化（暂时禁用，因为未连接网口模块导致超时重启）
+   System_Initialization();  // 初始化GPIO、SPI、定时器等
+   Load_Net_Parameters_Server();  // 加载服务器模式网络参数
+   W5500_Hardware_Reset();  // 硬件复位W5500
+   W5500_Initialization();  // W5500软件初始化
+
+  // USART3 启动DMA接收（用于光电测距传感器）
+  printf("正在启动 USART3 DMA 接收...\r\n");
+
+  // 延迟确保 TinyF 上电稳定
+  HAL_Delay(1000);
+
+  // 启动DMA接收
+  USART3_Start_DMA_Receive();
+
+  // 调试输出：检查DMA和IDLE中断状态
+  printf("系统初始化完成\r\n");
+  printf("等待 TinyF 激光测距模块数据...\r\n");
+  printf("硬件连接：TinyF TX → STM32 PB11 (USART3_RX)\r\n");
+  printf("波特率：115200\r\n");
+  printf("DMA计数器: %u (期望32)\r\n", __HAL_DMA_GET_COUNTER(&hdma_usart3_rx));
+  printf("IDLE中断状态: %s\r\n",
+         __HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) ? "SET" : "RESET");
+  printf("----------------------------------------\r\n");
+
+  // 测试 USART3 接收引脚（调试用，可注释）
+  // HAL_Delay(500);
+  // USART3_Test_Rx_Pin();
   /* USER CODE END 2 */
 
   /* Init scheduler */
@@ -182,11 +208,11 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
-  __HAL_RCC_TIM6_CLK_ENABLE();                  // TIM6ʱ��
-  __HAL_RCC_GPIOA_CLK_ENABLE();                 // GPIOAʱ��
-  __HAL_RCC_GPIOB_CLK_ENABLE();                 // GPIOBʱ��
-  __HAL_RCC_GPIOC_CLK_ENABLE();                 // GPIOCʱ��
-  __HAL_RCC_GPIOD_CLK_ENABLE();                 // GPIODʱ��
+  __HAL_RCC_TIM6_CLK_ENABLE();                  // TIM6时钟
+  __HAL_RCC_GPIOA_CLK_ENABLE();                 // GPIOA时钟
+  __HAL_RCC_GPIOB_CLK_ENABLE();                 // GPIOB时钟
+  __HAL_RCC_GPIOC_CLK_ENABLE();                 // GPIOC时钟
+  __HAL_RCC_GPIOD_CLK_ENABLE();                 // GPIOD时钟
 }
 
 /* USER CODE BEGIN 4 */
@@ -226,7 +252,7 @@ void Error_Handler(void)
   __disable_irq();
   while (1)
   {
-	  printf("��ʼ������\r\n");
+	  printf("初始化错误\r\n");
   }
   /* USER CODE END Error_Handler_Debug */
 }

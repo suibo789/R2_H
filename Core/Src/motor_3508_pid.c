@@ -39,13 +39,9 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.angle_pid[i].kd = angle_kd;
         motor3508_pid.angle_pid[i].max_out = 3000.0f;   // 角度环输出作为速度目标（dps）
         motor3508_pid.angle_pid[i].max_iout = 0.0f;    // 角度环一般不启用积分
-        
-		
-		
-		
-		motor3508_pid.angle_pid[4].kp =0;		
-		
     }
+
+    motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5固定为速度环
 }
 
 /**
@@ -164,7 +160,7 @@ void Motor3508_SpeedControl(void) {
  */
 void Motor3508_AngleControl(void) {
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
-    // ????ID7?8??????????????????????
+    // 仅ID6-ID12使用角度环控制
     if (i != 5 && i != 6 && i != 7 && i != 8 && i != 9 && i != 10 && i != 11) {
         continue;
     }
@@ -195,4 +191,6 @@ void Motor3508_AngleControl(void) {
     }
     Motor3508_Send_All_Cmd();
 }
+
+
 

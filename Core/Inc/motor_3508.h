@@ -103,7 +103,7 @@ typedef struct {
     int32_t total_ecd;     // 总编码器值（累计圈数，处理溢出）
     uint16_t last_ecd;     // 上一次编码器值
     int16_t target_speed;  // 目标转速（dps）
-    int16_t target_angle;  // 目标角度（度，角度环用）
+    int32_t target_angle;  // 目标角度（度，角度环用，多圈）
     int16_t output;        // 当前PWM输出
     uint8_t init_flag;     // 初始化标志（0:未初始化,1:已初始化）
 } Motor3508_HandleTypeDef;
@@ -142,3 +142,4 @@ void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint
 void CAN2_Send_SpeedControlCmd(int32_t speedControl);//脉塔电机的速度控制发送函数
 
 #endif
+

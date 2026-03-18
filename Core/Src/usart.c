@@ -20,6 +20,8 @@
 /* Includes ------------------------------------------------------------------*/
 #include "usart.h"
 #include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
 /* USER CODE BEGIN 0 */
 
 /* USER CODE END 0 */
@@ -27,9 +29,20 @@
 UART_HandleTypeDef huart1;
 UART_HandleTypeDef huart2;
 UART_HandleTypeDef huart3;
-DMA_HandleTypeDef hdma_usart2_rx; 
+DMA_HandleTypeDef hdma_usart2_rx;
+DMA_HandleTypeDef hdma_usart3_rx;  // USART3 DMA句柄
 #define USART3_FRAME_LENGTH 32  // USART3处理数据帧
 uint8_t usart3_rx_buffer[USART3_FRAME_LENGTH];  // USART3的接收缓冲区
+uint8_t usart3_rx_buffer2[USART3_FRAME_LENGTH];  // USART3第二接收缓冲区(双缓冲)
+volatile uint16_t usart3_rx_len = 0;  // USART3接收数据长度
+volatile uint8_t usart3_rx_flag = 0;  // USART3接收完成标志
+volatile uint16_t usart3_total_rx_len = 0;  // 累积接收长度（用于累积接收）
+volatile uint8_t usart3_current_buffer = 0;  // 当前使用的缓冲区索引(0或1)
+
+// TinyF 激光测距数据（全局变量，供其他模块使用）
+volatile uint16_t tinyf_distance = 0;    // 距离（mm）
+volatile uint8_t tinyf_confidence = 0;   // 置信度（0-100）
+
 uint8_t usart1_rx_buffer[256];  // 接收缓冲区
 uint16_t rx_index = 0;   // 缓冲区索引
 uint8_t rx_data;         // 单字节接收变量
@@ -99,7 +112,7 @@ void MX_USART3_UART_Init(void)
   /* USER CODE BEGIN USART3_Init 1 */
   /* USER CODE END USART3_Init 1 */
   huart3.Instance = USART3;
-  huart3.Init.BaudRate = 115200;  // 改为标准波特率
+  huart3.Init.BaudRate = 115200;  // 改为115200（TinyF波特率）
   huart3.Init.WordLength = UART_WORDLENGTH_8B;
   huart3.Init.StopBits = UART_STOPBITS_1;
   huart3.Init.Parity = UART_PARITY_NONE;
@@ -111,8 +124,7 @@ void MX_USART3_UART_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN USART3_Init 2 */
-  // 启用接收中断
-  __HAL_UART_ENABLE_IT(&huart3, UART_IT_RXNE);
+  // 注意：IDLE中断在DMA启动后启用，移到 USART3_Start_DMA_Receive() 中
   /* USER CODE END USART3_Init 2 */
 }
 
@@ -192,15 +204,29 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     */
     GPIO_InitStruct.Pin = GPIO_PIN_10|GPIO_PIN_11;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
-    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    GPIO_InitStruct.Pull = GPIO_PULLUP;  // 改为上拉，改善信号质量
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
     GPIO_InitStruct.Alternate = GPIO_AF7_USART3;
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-    /* USART3现在使用中断模式，移除DMA配置 */
-    // 移除原来的DMA初始化代码
+    /* USART3 DMA Init - 使用DMA1 Stream1 Channel4 */
+    hdma_usart3_rx.Instance = DMA1_Stream1;
+    hdma_usart3_rx.Init.Channel = DMA_CHANNEL_4;
+    hdma_usart3_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;
+    hdma_usart3_rx.Init.PeriphInc = DMA_PINC_DISABLE;
+    hdma_usart3_rx.Init.MemInc = DMA_MINC_ENABLE;
+    hdma_usart3_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_BYTE;
+    hdma_usart3_rx.Init.MemDataAlignment = DMA_MDATAALIGN_BYTE;
+    hdma_usart3_rx.Init.Mode = DMA_NORMAL;
+    hdma_usart3_rx.Init.Priority = DMA_PRIORITY_MEDIUM;
+    hdma_usart3_rx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
+    if (HAL_DMA_Init(&hdma_usart3_rx) != HAL_OK)
+    {
+      Error_Handler();
+    }
+    __HAL_LINKDMA(uartHandle, hdmarx, hdma_usart3_rx);
 
-    /* USART3 interrupt Init */
+    /* USART3 interrupt Init - 需要中断处理DMA事件 */
     HAL_NVIC_SetPriority(USART3_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(USART3_IRQn);
   /* USER CODE BEGIN USART3_MspInit 1 */
@@ -311,17 +337,161 @@ void ProcessReceivedData(void)
         // 在数据末尾添加结束符
         if (rx_index < sizeof(usart1_rx_buffer))
             usart1_rx_buffer[rx_index] = '\0';
-        
+
         // 打印接收到的数据（可选）
         HAL_UART_Transmit(&huart1, (uint8_t *)"Received: ", 10, 100);
         HAL_UART_Transmit(&huart1, usart1_rx_buffer, rx_index, 1000);
-        
+
         // 处理逻辑
         // ... 您的应用代码
-        
+
         // 重置缓冲区
         rx_index = 0;
     }
 }
+
+// USART3 启动DMA接收（需要在main.c或初始化后调用）
+void USART3_Start_DMA_Receive(void)
+{
+    // 清空接收缓冲区（仅首次启动时）
+    memset(usart3_rx_buffer, 0, USART3_FRAME_LENGTH);
+
+    // 先启动DMA接收
+    HAL_StatusTypeDef status = HAL_UART_Receive_DMA(&huart3, usart3_rx_buffer, USART3_FRAME_LENGTH);
+
+    if (status != HAL_OK) {
+        printf("[USART3 DMA] ERROR: HAL_UART_Receive_DMA failed!\r\n");
+    }
+
+    // DMA启动后再启用IDLE中断（顺序很重要！）
+    __HAL_UART_ENABLE_IT(&huart3, UART_IT_IDLE);
+}
+
+// USART3 重新初始化并改变波特率（用于测试不同波特率）
+void USART3_ReInit_BaudRate(uint32_t baudrate)
+{
+    HAL_UART_DeInit(&huart3);
+    huart3.Init.BaudRate = baudrate;
+    huart3.Init.WordLength = UART_WORDLENGTH_8B;
+    huart3.Init.StopBits = UART_STOPBITS_1;
+    huart3.Init.Parity = UART_PARITY_NONE;
+    huart3.Init.Mode = UART_MODE_TX_RX;
+    huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart3.Init.OverSampling = UART_OVERSAMPLING_16;
+
+    if (HAL_UART_Init(&huart3) != HAL_OK)
+    {
+        printf("USART3 重新初始化失败！\r\n");
+    }
+    else
+    {
+        printf("USART3 波特率已改为: %u\r\n", baudrate);
+        // 重新启动DMA
+        USART3_Start_DMA_Receive();
+    }
+}
+
+// 测试：手动读取 USART3 寄存器状态
+void USART3_Test_Rx_Pin(void)
+{
+    printf("=== USART3 接收引脚测试 ===\r\n");
+
+    // 检查 DMA 计数器
+    uint32_t dma_cnt = __HAL_DMA_GET_COUNTER(&hdma_usart3_rx);
+    printf("DMA 计数器: %u (期望: 32)\r\n", dma_cnt);
+
+    // 检查 USART3 状态
+    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) != RESET)
+    {
+        printf("✓ IDLE 标志已置位\r\n");
+        __HAL_UART_CLEAR_IDLEFLAG(&huart3);
+    }
+    else
+    {
+        printf("✗ IDLE 标志未置位\r\n");
+    }
+
+    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_RXNE) != RESET)
+    {
+        printf("✓ RXNE 标志已置位（有数据在接收缓冲区）\r\n");
+    }
+    else
+    {
+        printf("✗ RXNE 标志未置位\r\n");
+    }
+
+    // 手动读取一次（测试是否有数据）
+    uint8_t test_byte;
+    if (HAL_UART_Receive(&huart3, &test_byte, 1, 10) == HAL_OK)
+    {
+        printf("手动读取到字节: 0x%02X (%c)\r\n", test_byte, test_byte);
+    }
+    else
+    {
+        printf("手动读取超时（10ms内无数据）\r\n");
+    }
+
+    printf("========================\r\n");
+}
+
+// TinyF laser rangefinder data parse function (for DMA batch receive)
+void TinyF_Parse_Frame(uint8_t *data, uint16_t len)
+{
+    // Find frame header (space 0x20)
+    uint8_t header_pos = 0;
+    while (header_pos < len && data[header_pos] != 0x20) {
+        header_pos++;
+    }
+
+    if (header_pos >= len) {
+        return;  // Frame header not found
+    }
+
+    // Find comma
+    uint8_t comma_pos = header_pos + 1;
+    while (comma_pos < len && data[comma_pos] != 0x2C) {
+        comma_pos++;
+    }
+
+    if (comma_pos >= len) {
+        return;  // Comma not found
+    }
+
+    // Find newline
+    uint8_t newline_pos = comma_pos + 2;
+    while (newline_pos < len && data[newline_pos] != 0x0A) {
+        newline_pos++;
+    }
+
+    if (newline_pos >= len) {
+        return;  // Newline not found
+    }
+
+    // Extract distance value
+    uint8_t dist_len = comma_pos - header_pos - 1;
+    if (dist_len > 5) dist_len = 5;  // Prevent overflow
+
+    char dist_str[6] = {0};
+    memcpy(dist_str, &data[header_pos + 1], dist_len);
+    dist_str[dist_len] = '\0';
+
+    // Extract confidence (skip space after comma automatically)
+    uint8_t conf_start = comma_pos + 1;  // Start after comma
+    // Skip possible spaces
+    while (conf_start < newline_pos && data[conf_start] == 0x20) {
+        conf_start++;
+    }
+    uint8_t conf_len = newline_pos - conf_start;
+    if (conf_len > 2) conf_len = 2;
+
+    char conf_str[3] = {0};
+    memcpy(conf_str, &data[conf_start], conf_len);
+    conf_str[conf_len] = '\0';
+
+    // Convert to numeric values
+    tinyf_distance = (uint16_t)atoi(dist_str);
+    tinyf_confidence = (uint8_t)atoi(conf_str);
+}
+/* USER CODE END 1 */
 /* USER CODE END 1 */
 
