@@ -25,7 +25,7 @@ void Motor3508_PID_Init(void) {
     // 初始化所有电机的PID
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
         // 速度环PID（位置式）
-        motor3508_pid.speed_pid[i].mode = PID_POSITION;  // ??????????????0
+        motor3508_pid.speed_pid[i].mode = PID_POSITION;  // 速度环使用位置式PID，积分初值为0
         motor3508_pid.speed_pid[i].kp = speed_kp;
         motor3508_pid.speed_pid[i].ki = speed_ki;
         motor3508_pid.speed_pid[i].kd = speed_kd;

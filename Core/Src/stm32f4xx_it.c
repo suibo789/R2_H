@@ -20,7 +20,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "stm32f4xx_it.h"
-#include "stm32f4xx_hal_uart.h"  // ����UART��غ궨��
+#include "stm32f4xx_hal_uart.h"  // 包含UART相关宏定义
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "rc.h"
@@ -73,8 +73,8 @@ extern TIM_HandleTypeDef htim6;
 
 
 /* USER CODE BEGIN EV */
-uint8_t usart2_rx_buf[16] = {0};  // ���ջ��������㹻��"6000\n"��
-uint8_t usart2_rx_idx = 0;       // ��������
+uint8_t usart2_rx_buf[16] = {0};  // 接收缓存，长度足够容纳"6000\n"
+uint8_t usart2_rx_idx = 0;       // 当前写入索引
 volatile uint8_t usart2_rx_dma_flag = 0;
 extern uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];
 extern volatile uint8_t current_buf_idx;
