@@ -17,28 +17,45 @@ Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
  * @brief  PID参数初始化（速度环+角度环）
  */
 void Motor3508_PID_Init(void) {
-    // 速度环PID参数（示例值，需根据电机特性调试）
-    float speed_kp = 3.0f, speed_ki = 0.0f, speed_kd = 0.0f;
-    // 角度环PID参数（级联控制，角度环输出作为速度环目标）
-    float angle_kp = 5.0f, angle_ki = 0.0f, angle_kd = 0.15f;
+    // 通用速度环PID参数（ID1-ID4底盘优先保持）
+    float speed_kp = 2.6f, speed_ki = 0.02f, speed_kd = 0.0f;
+    // 通用角度环PID参数（默认值）
+    float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
+
+    // 位置环电机(ID6-ID12)
+    float pos_speed_kp = 1.4f, pos_speed_ki = 0.0f, pos_speed_kd = 0.0f;
+    float pos_angle_kp = 2.4f, pos_angle_ki = 0.0f, pos_angle_kd = 0.02f;
     
     // 初始化所有电机的PID
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
         // 速度环PID（位置式）
-        motor3508_pid.speed_pid[i].mode = PID_POSITION;  // 速度环使用位置式PID，积分初值为0
+        motor3508_pid.speed_pid[i].mode = PID_POSITION;
         motor3508_pid.speed_pid[i].kp = speed_kp;
         motor3508_pid.speed_pid[i].ki = speed_ki;
         motor3508_pid.speed_pid[i].kd = speed_kd;
-        motor3508_pid.speed_pid[i].max_out = PWM_MAX;  // 输出限幅±16384
-        motor3508_pid.speed_pid[i].max_iout = 1000.0f; // 积分限幅，防饱和
+        motor3508_pid.speed_pid[i].max_out = PWM_MAX;
+        motor3508_pid.speed_pid[i].max_iout = 1000.0f;
         
         // 角度环PID（位置式）
         motor3508_pid.angle_pid[i].mode = PID_POSITION;
         motor3508_pid.angle_pid[i].kp = angle_kp;
         motor3508_pid.angle_pid[i].ki = angle_ki;
         motor3508_pid.angle_pid[i].kd = angle_kd;
-        motor3508_pid.angle_pid[i].max_out = 3000.0f;   // 角度环输出作为速度目标（dps）
-        motor3508_pid.angle_pid[i].max_iout = 0.0f;    // 角度环一般不启用积分
+        motor3508_pid.angle_pid[i].max_out = 3000.0f;
+        motor3508_pid.angle_pid[i].max_iout = 0.0f;
+    }
+
+    // ID6-ID12角度环专用参数（更柔和，减少回跳）
+    for (int i = 5; i <= 11; i++) {
+        motor3508_pid.speed_pid[i].kp = pos_speed_kp;
+        motor3508_pid.speed_pid[i].ki = pos_speed_ki;
+        motor3508_pid.speed_pid[i].kd = pos_speed_kd;
+        motor3508_pid.speed_pid[i].max_iout = 200.0f;
+
+        motor3508_pid.angle_pid[i].kp = pos_angle_kp;
+        motor3508_pid.angle_pid[i].ki = pos_angle_ki;
+        motor3508_pid.angle_pid[i].kd = pos_angle_kd;
+        motor3508_pid.angle_pid[i].max_out = 1200.0f;
     }
 
     motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5固定为速度环
@@ -174,22 +191,20 @@ void Motor3508_AngleControl(void) {
         
         if (speed_target > 3000.0f) speed_target = 3000.0f;
         else if (speed_target < -3000.0f) speed_target = -3000.0f;
-        // 2
-        if (fabsf(angle_pid->error[0]) < 3.0f) {
+
+        // 2. 小误差区清空速度环残留，避免目标点附近来回回跳
+        if (fabsf(angle_pid->error[0]) < 4.0f) {
             motor->target_speed = 0;
-            motor->output = 0;
+            speed_pid->i_out = 0.0f;
+            speed_pid->error[0] = 0.0f;
+            speed_pid->error[1] = 0.0f;
+            speed_pid->error[2] = 0.0f;
             continue;
         }
+
+        // 3. 级联输出：角度环只更新速度目标，速度环统一在Motor3508_SpeedControl里执行一次
         motor->target_speed = (int16_t)speed_target;
-        
-        // 2. 速度环计算：速度目标→PWM输出
-        motor->output = (int16_t)Motor3508_SpeedPID_Calc(speed_pid, motor->target_speed, motor->speed);
-        
-        // 3. PWM输出限幅（防止超出电调范围）
-        if (motor->output > PWM_MAX) motor->output = PWM_MAX;
-        if (motor->output < PWM_MIN) motor->output = PWM_MIN;
     }
-    Motor3508_Send_All_Cmd();
 }
 
 

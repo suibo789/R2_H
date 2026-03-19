@@ -3,7 +3,7 @@
 <title>Static Call Graph - [test_999\test_999.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image test_999\test_999.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060960: Last Updated: Tue Mar 17 21:14:27 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060960: Last Updated: Thu Mar 19 20:53:59 2026
 <BR><P>
 <H3>Maximum Stack Usage =        256 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -628,7 +628,7 @@ Global Symbols
 <LI><a href="#[d4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;MX_CAN1_Init
 </UL>
 
-<P><STRONG><a name="[ec]"></a>HAL_CAN_AddTxMessage</STRONG> (Thumb, 226 bytes, Stack size 20 bytes, stm32f4xx_hal_can.o(i.HAL_CAN_AddTxMessage))
+<P><STRONG><a name="[eb]"></a>HAL_CAN_AddTxMessage</STRONG> (Thumb, 226 bytes, Stack size 20 bytes, stm32f4xx_hal_can.o(i.HAL_CAN_AddTxMessage))
 <BR><BR>[Stack]<UL><LI>Max Depth = 20<LI>Call Chain = HAL_CAN_AddTxMessage
 </UL>
 <BR>[Called By]<UL><LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_Send_All_Cmd
@@ -651,7 +651,7 @@ Global Symbols
 <BR>[Called By]<UL><LI><a href="#[8c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_RxFifo0MsgPendingCallback
 </UL>
 
-<P><STRONG><a name="[eb]"></a>HAL_CAN_GetTxMailboxesFreeLevel</STRONG> (Thumb, 44 bytes, Stack size 0 bytes, stm32f4xx_hal_can.o(i.HAL_CAN_GetTxMailboxesFreeLevel))
+<P><STRONG><a name="[ea]"></a>HAL_CAN_GetTxMailboxesFreeLevel</STRONG> (Thumb, 44 bytes, Stack size 0 bytes, stm32f4xx_hal_can.o(i.HAL_CAN_GetTxMailboxesFreeLevel))
 <BR><BR>[Called By]<UL><LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_Send_All_Cmd
 </UL>
 
@@ -846,8 +846,8 @@ Global Symbols
 <LI><a href="#[b4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_TransmitReceive
 <LI><a href="#[b2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_SPI_Transmit
 <LI><a href="#[9c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_DMA_Abort
-<LI><a href="#[f8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SPI_WaitFlagStateUntilTimeout
 <LI><a href="#[d3]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_WaitOnFlagUntilTimeout
+<LI><a href="#[f8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SPI_WaitFlagStateUntilTimeout
 </UL>
 
 <P><STRONG><a name="[bf]"></a>HAL_IncTick</STRONG> (Thumb, 12 bytes, Stack size 0 bytes, stm32f4xx_hal.o(i.HAL_IncTick))
@@ -1086,13 +1086,13 @@ Global Symbols
 <BR><BR>[Stack]<UL><LI>Max Depth = 120<LI>Call Chain = HAL_UART_IRQHandler &rArr; UART_Receive_IT &rArr; HAL_UART_RxCpltCallback &rArr; ProcessReceivedData &rArr; HAL_UART_Transmit &rArr; UART_WaitOnFlagUntilTimeout
 </UL>
 <BR>[Calls]<UL><LI><a href="#[9c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_DMA_Abort
-<LI><a href="#[c6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UART_ErrorCallback
-<LI><a href="#[c7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UARTEx_RxEventCallback
 <LI><a href="#[c8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_Transmit_IT
 <LI><a href="#[c4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_Receive_IT
 <LI><a href="#[c9]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_EndTransmit_IT
 <LI><a href="#[c2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_EndRxTransfer
 <LI><a href="#[c5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_DMA_Abort_IT
+<LI><a href="#[c6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UART_ErrorCallback
+<LI><a href="#[c7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UARTEx_RxEventCallback
 </UL>
 <BR>[Called By]<UL><LI><a href="#[31]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;USART3_IRQHandler
 <LI><a href="#[30]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;USART2_IRQHandler
@@ -1274,12 +1274,10 @@ Global Symbols
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> freertos.o(i.MX_FREERTOS_Init)
 </UL>
-<P><STRONG><a name="[e5]"></a>Motor3508_AngleControl</STRONG> (Thumb, 226 bytes, Stack size 24 bytes, motor_3508_pid.o(i.Motor3508_AngleControl))
-<BR><BR>[Stack]<UL><LI>Max Depth = 168<LI>Call Chain = Motor3508_AngleControl &rArr; Motor3508_Send_All_Cmd &rArr; osDelay &rArr; vTaskDelay &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
+<P><STRONG><a name="[e5]"></a>Motor3508_AngleControl</STRONG> (Thumb, 190 bytes, Stack size 16 bytes, motor_3508_pid.o(i.Motor3508_AngleControl))
+<BR><BR>[Stack]<UL><LI>Max Depth = 16<LI>Call Chain = Motor3508_AngleControl
 </UL>
-<BR>[Calls]<UL><LI><a href="#[e7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedPID_Calc
-<LI><a href="#[e6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AnglePID_Calc
-<LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_Send_All_Cmd
+<BR>[Calls]<UL><LI><a href="#[e6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AnglePID_Calc
 </UL>
 <BR>[Called By]<UL><LI><a href="#[61]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SystemMonitorTaskFunction
 </UL>
@@ -1288,18 +1286,18 @@ Global Symbols
 <BR><BR>[Called By]<UL><LI><a href="#[e5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AngleControl
 </UL>
 
-<P><STRONG><a name="[e9]"></a>Motor3508_CalcTotalECD</STRONG> (Thumb, 66 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_CalcTotalECD))
+<P><STRONG><a name="[e7]"></a>Motor3508_CalcTotalECD</STRONG> (Thumb, 66 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_CalcTotalECD))
 <BR><BR>[Called By]<UL><LI><a href="#[9a]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_ParseFeedback
 </UL>
 
-<P><STRONG><a name="[113]"></a>Motor3508_PID_Init</STRONG> (Thumb, 114 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_PID_Init))
+<P><STRONG><a name="[113]"></a>Motor3508_PID_Init</STRONG> (Thumb, 194 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_PID_Init))
 <BR><BR>[Called By]<UL><LI><a href="#[5b]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;main
 </UL>
 
 <P><STRONG><a name="[9a]"></a>Motor3508_ParseFeedback</STRONG> (Thumb, 96 bytes, Stack size 16 bytes, motor_3508_can.o(i.Motor3508_ParseFeedback))
 <BR><BR>[Stack]<UL><LI>Max Depth = 16<LI>Call Chain = Motor3508_ParseFeedback
 </UL>
-<BR>[Calls]<UL><LI><a href="#[e9]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_CalcTotalECD
+<BR>[Calls]<UL><LI><a href="#[e7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_CalcTotalECD
 </UL>
 <BR>[Called By]<UL><LI><a href="#[8c]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_RxFifo0MsgPendingCallback
 </UL>
@@ -1307,32 +1305,30 @@ Global Symbols
 <P><STRONG><a name="[e8]"></a>Motor3508_Send_All_Cmd</STRONG> (Thumb, 354 bytes, Stack size 80 bytes, motor_3508_can.o(i.Motor3508_Send_All_Cmd))
 <BR><BR>[Stack]<UL><LI>Max Depth = 144<LI>Call Chain = Motor3508_Send_All_Cmd &rArr; osDelay &rArr; vTaskDelay &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
 </UL>
-<BR>[Calls]<UL><LI><a href="#[eb]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_GetTxMailboxesFreeLevel
+<BR>[Calls]<UL><LI><a href="#[ea]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_GetTxMailboxesFreeLevel
 <LI><a href="#[e4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;osDelay
-<LI><a href="#[ec]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_AddTxMessage
-<LI><a href="#[ea]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_GetCmdByCAN
+<LI><a href="#[eb]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_CAN_AddTxMessage
+<LI><a href="#[e9]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_GetCmdByCAN
 <LI><a href="#[95]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_memclr4
 </UL>
-<BR>[Called By]<UL><LI><a href="#[ed]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
-<LI><a href="#[e5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AngleControl
+<BR>[Called By]<UL><LI><a href="#[ec]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
 </UL>
 
-<P><STRONG><a name="[ed]"></a>Motor3508_SpeedControl</STRONG> (Thumb, 60 bytes, Stack size 16 bytes, motor_3508_pid.o(i.Motor3508_SpeedControl))
+<P><STRONG><a name="[ec]"></a>Motor3508_SpeedControl</STRONG> (Thumb, 60 bytes, Stack size 16 bytes, motor_3508_pid.o(i.Motor3508_SpeedControl))
 <BR><BR>[Stack]<UL><LI>Max Depth = 160<LI>Call Chain = Motor3508_SpeedControl &rArr; Motor3508_Send_All_Cmd &rArr; osDelay &rArr; vTaskDelay &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
 </UL>
-<BR>[Calls]<UL><LI><a href="#[e7]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedPID_Calc
+<BR>[Calls]<UL><LI><a href="#[ed]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedPID_Calc
 <LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_Send_All_Cmd
 </UL>
 <BR>[Called By]<UL><LI><a href="#[61]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;SystemMonitorTaskFunction
 </UL>
 
-<P><STRONG><a name="[e7]"></a>Motor3508_SpeedPID_Calc</STRONG> (Thumb, 206 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_SpeedPID_Calc))
-<BR><BR>[Called By]<UL><LI><a href="#[ed]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
-<LI><a href="#[e5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AngleControl
+<P><STRONG><a name="[ed]"></a>Motor3508_SpeedPID_Calc</STRONG> (Thumb, 206 bytes, Stack size 0 bytes, motor_3508_pid.o(i.Motor3508_SpeedPID_Calc))
+<BR><BR>[Called By]<UL><LI><a href="#[ec]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
 </UL>
 
-<P><STRONG><a name="[60]"></a>MotorControlTaskFunction</STRONG> (Thumb, 150 bytes, Stack size 8 bytes, freertos.o(i.MotorControlTaskFunction))
-<BR><BR>[Stack]<UL><LI>Max Depth = 72<LI>Call Chain = MotorControlTaskFunction &rArr; vTaskDelayUntil &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
+<P><STRONG><a name="[60]"></a>MotorControlTaskFunction</STRONG> (Thumb, 254 bytes, Stack size 16 bytes, freertos.o(i.MotorControlTaskFunction))
+<BR><BR>[Stack]<UL><LI>Max Depth = 80<LI>Call Chain = MotorControlTaskFunction &rArr; vTaskDelayUntil &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
 </UL>
 <BR>[Calls]<UL><LI><a href="#[ee]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;xTaskGetTickCount
 <LI><a href="#[ef]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;vTaskDelayUntil
@@ -1516,11 +1512,11 @@ Global Symbols
 <P><STRONG><a name="[5c]"></a>SystemInit</STRONG> (Thumb, 12 bytes, Stack size 0 bytes, system_stm32f4xx.o(i.SystemInit))
 <BR>[Address Reference Count : 1]<UL><LI> startup_stm32f407xx.o(.text)
 </UL>
-<P><STRONG><a name="[61]"></a>SystemMonitorTaskFunction</STRONG> (Thumb, 426 bytes, Stack size 56 bytes, freertos.o(i.SystemMonitorTaskFunction))
-<BR><BR>[Stack]<UL><LI>Max Depth = 224<LI>Call Chain = SystemMonitorTaskFunction &rArr; Motor3508_AngleControl &rArr; Motor3508_Send_All_Cmd &rArr; osDelay &rArr; vTaskDelay &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
+<P><STRONG><a name="[61]"></a>SystemMonitorTaskFunction</STRONG> (Thumb, 424 bytes, Stack size 56 bytes, freertos.o(i.SystemMonitorTaskFunction))
+<BR><BR>[Stack]<UL><LI>Max Depth = 216<LI>Call Chain = SystemMonitorTaskFunction &rArr; Motor3508_SpeedControl &rArr; Motor3508_Send_All_Cmd &rArr; osDelay &rArr; vTaskDelay &rArr; xTaskResumeAll &rArr; xTaskIncrementTick
 </UL>
 <BR>[Calls]<UL><LI><a href="#[e4]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;osDelay
-<LI><a href="#[ed]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
+<LI><a href="#[ec]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_SpeedControl
 <LI><a href="#[e5]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_AngleControl
 <LI><a href="#[94]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_GetTick
 <LI><a href="#[84]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__2printf
@@ -2291,7 +2287,7 @@ Global Symbols
 <H3>
 Local Symbols
 </H3>
-<P><STRONG><a name="[ea]"></a>Motor3508_GetCmdByCAN</STRONG> (Thumb, 56 bytes, Stack size 16 bytes, motor_3508_can.o(i.Motor3508_GetCmdByCAN))
+<P><STRONG><a name="[e9]"></a>Motor3508_GetCmdByCAN</STRONG> (Thumb, 56 bytes, Stack size 16 bytes, motor_3508_can.o(i.Motor3508_GetCmdByCAN))
 <BR><BR>[Stack]<UL><LI>Max Depth = 16<LI>Call Chain = Motor3508_GetCmdByCAN
 </UL>
 <BR>[Called By]<UL><LI><a href="#[e8]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;Motor3508_Send_All_Cmd
@@ -2327,9 +2323,9 @@ Local Symbols
 <P><STRONG><a name="[64]"></a>UART_DMAError</STRONG> (Thumb, 74 bytes, Stack size 16 bytes, stm32f4xx_hal_uart.o(i.UART_DMAError))
 <BR><BR>[Stack]<UL><LI>Max Depth = 16<LI>Call Chain = UART_DMAError
 </UL>
-<BR>[Calls]<UL><LI><a href="#[c6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UART_ErrorCallback
-<LI><a href="#[c1]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_EndTxTransfer
+<BR>[Calls]<UL><LI><a href="#[c1]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_EndTxTransfer
 <LI><a href="#[c2]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;UART_EndRxTransfer
+<LI><a href="#[c6]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;HAL_UART_ErrorCallback
 </UL>
 <BR>[Address Reference Count : 1]<UL><LI> stm32f4xx_hal_uart.o(i.UART_Start_Receive_DMA)
 </UL>

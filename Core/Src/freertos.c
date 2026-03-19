@@ -50,7 +50,9 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define MOTOR6_CH1_DEADBAND       20        // 方块模式CH1死区
-#define MOTOR6_CUBE_ANGLE_STEP    50        // 每周期角度增量
+#define MOTOR6_CUBE_ANGLE_STEP    62        // 每周期角度增量
+#define MOTOR7_WEAPON_CH1_DEADBAND 20       // 武器模式CH1死区
+#define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
 /* USER CODE END PD */
 
@@ -68,7 +70,7 @@ extern volatile uint8_t usart2_rx_dma_flag;
 extern int16_t target_angle;
 extern UART_HandleTypeDef huart1;
 volatile int32_t target_angleID6 = 0;
-volatile uint32_t target_angleID7 = 0;
+volatile int32_t target_angleID7 = 0;
 volatile uint32_t target_angleID8 = 0;
 volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
@@ -260,12 +262,14 @@ void MotorControlTaskFunction(void *argument) {
     // 获取当前时间作为起始时间
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;
+    uint8_t weapon_ref_inited = 0;
     
     for(;;) {
 		if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
 		{
       cube_lift_ref_inited = 0;
-        //前后伸缩气缸的配置
+      weapon_ref_inited = 0;
+        //上下伸缩气缸的配置
 		if(ch[4] == 1){
 			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
 		}else if(ch[4] == 3){
@@ -275,6 +279,7 @@ void MotorControlTaskFunction(void *argument) {
 
 	}else if(MODE == MODE_CUBE)		// 方块控制模式
 		{
+      weapon_ref_inited = 0;
       if(cube_lift_ref_inited == 0){
         target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
         cube_lift_ref_inited = 1;
@@ -318,8 +323,23 @@ void MotorControlTaskFunction(void *argument) {
 //		}else if(ch[4] == 3){
 //			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
 //		}
+	}else if(MODE == MODE_WEAPON) { // 夹取武器模式：ID7多圈位置环
+      cube_lift_ref_inited = 0;
+      if(weapon_ref_inited == 0){
+        // 进入武器模式时锁定当前角度，避免目标角突变
+        target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
+        weapon_ref_inited = 1;
+      }
+
+      int16_t ch1_val = ch[1];
+      if(ch1_val > MOTOR7_WEAPON_CH1_DEADBAND){
+        target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
+      } else if(ch1_val < -MOTOR7_WEAPON_CH1_DEADBAND){
+        target_angleID7 -= MOTOR7_WEAPON_ANGLE_STEP;
+      }
 	}else{
       cube_lift_ref_inited = 0;
+      weapon_ref_inited = 0;
     }
 //        ProcessReceivedData();
 //        printf("angle:%d,%d\r\n", target_angleID7, target_angleID8);
@@ -431,18 +451,16 @@ void SystemMonitorTaskFunction(void *argument)
       motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
       motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
       motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
-
-      // ch[1]控制ID5
-      int16_t ch1_val = ch[1];
-      int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
-      if (m5_target > 5000) m5_target = 5000;
-      else if (m5_target < -5000) m5_target = -5000;
-      if (MODE == MODE_CUBE) {
-        motor3508_group.motors[4].target_speed = 0;
-      } else {
+      // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
+      if (MODE == MODE_LIFT_CONTROL) {
+        int16_t ch1_val = ch[1];
+        int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
+        if (m5_target > 5000) m5_target = 5000;
+        else if (m5_target < -5000) m5_target = -5000;
         motor3508_group.motors[4].target_speed = m5_target;  // ID5
+      } else {
+        motor3508_group.motors[4].target_speed = 0;
       }
-
       // ID6-ID12角度控制
 	  motor3508_group.motors[5].target_angle = target_angleID6;
       motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
