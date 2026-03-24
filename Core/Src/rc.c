@@ -6,8 +6,7 @@
 
 uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];
 volatile uint8_t remote_data_ready = 0;
-int16_t rc_channels[10] = {0};
-int16_t ch[10] = {0};
+static volatile int16_t ch[10] = {0};
 // rc.c 中添加
 volatile uint8_t current_buf_idx = 0;  // 双缓冲索引（0或1），volatile防止编译器优化
 
@@ -80,5 +79,15 @@ void ELRSDataProcess(const uint8_t *rdata)
         
 //      printf("ELRS数据解析成功 - CH0:%d\n", ch[0]);  // 调试输出
 
+}
+
+int16_t RC_Receive_ch(uint8_t num)
+{
+    if (num > 9)
+    {
+        return 0;
+    }
+
+    return ch[num];
 }
 

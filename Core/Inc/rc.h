@@ -5,15 +5,15 @@
 
 #define ELRS_FRAME_LENGTH 32
 
-// È«¾Ö±äÁ¿ÉùÃ÷
+// È«ï¿½Ö±ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 extern volatile uint8_t remote_data_ready;
-extern int16_t ch[10];
-extern uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];  // Ë«»º³åÇøÖ®Ò»
+extern uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];  // Ë«ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ö®Ò»
 extern volatile uint8_t current_buf_idx;
 
-// º¯ÊýÉùÃ÷
+// ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 void ELRS_UART2_Start(void);
 void ELRSDataProcess(const uint8_t *rdata);
 void Channel_optimization(int16_t *value);
+int16_t RC_Receive_ch(uint8_t num);
 
 #endif /* __RC_H */

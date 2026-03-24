@@ -174,12 +174,12 @@ void MX_FREERTOS_Init(void) {
 void ModeChangeTaskFunction(void *argument) {
     for(;;) {
 			//模式切换
-		if(ch[5] == 1)
+		if(RC_Receive_ch(5) == 1)
 			{
 				MODE = MODE_LIFT_CONTROL;
-			}else if(ch[5] == 3){
+			}else if(RC_Receive_ch(5) == 3){
 				MODE = MODE_WEAPON;
-			}else if(ch[5] == 2){
+			}else if(RC_Receive_ch(5) == 2){
 				MODE = MODE_CUBE;
 			}
        
@@ -211,7 +211,7 @@ void ModeChangeTaskFunction(void *argument) {
 //				
 //}			
       printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF:%umm,%u%%\r\n",
-             ch[0], ch[1], ch[2], ch[3], ch[4], ch[5], ch[6], ch[7], ch[8], ch[9], tinyf_distance, tinyf_confidence);
+             RC_Receive_ch(0), RC_Receive_ch(1), RC_Receive_ch(2), RC_Receive_ch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf_distance, tinyf_confidence);
 
  
 		// W5500相关功能临时保留
@@ -234,7 +234,7 @@ void ModeChangeTaskFunction(void *argument) {
 			if(S0_State == (S_INIT|S_CONN))
 		 	{
 		 		S0_Data &= ~S_TRANSMITOK;
-                memcpy(Tx_Buffer, "\r\n你好，优信电子！！！\r\n", 24);
+                memcpy(Tx_Buffer, "\r\n你好,优信电子!!!\r\n", 24);
                 Write_SOCK_Data_Buffer(0, Tx_Buffer, 24);            //指定Socket(0~7)发送数据处理,端口0发送23字节数据
 		 	}
 		 	W5500_Send_Delay_Counter=0;
@@ -270,9 +270,9 @@ void MotorControlTaskFunction(void *argument) {
       cube_lift_ref_inited = 0;
       weapon_ref_inited = 0;
         //上下伸缩气缸的配置
-		if(ch[4] == 1){
+		if(RC_Receive_ch(4) == 1){
 			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-		}else if(ch[4] == 3){
+		}else if(RC_Receive_ch(4) == 3){
 			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
 		}
      
@@ -285,7 +285,7 @@ void MotorControlTaskFunction(void *argument) {
         cube_lift_ref_inited = 1;
       }
 
-      int16_t ch1_val = ch[1];
+      int16_t ch1_val = RC_Receive_ch(1);
       if(ch1_val > MOTOR6_CH1_DEADBAND){
         target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
       } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
@@ -331,7 +331,7 @@ void MotorControlTaskFunction(void *argument) {
         weapon_ref_inited = 1;
       }
 
-      int16_t ch1_val = ch[1];
+      int16_t ch1_val = RC_Receive_ch(1);
       if(ch1_val > MOTOR7_WEAPON_CH1_DEADBAND){
         target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
       } else if(ch1_val < -MOTOR7_WEAPON_CH1_DEADBAND){
@@ -363,7 +363,7 @@ void SystemMonitorTaskFunction(void *argument)
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   // 1. 底盘物理参数（根据实际机械结构填写，单位：m）
   #define WHEEL_RADIUS   0.076f   // 轮子半径
-    #define WHEEL_ROT_RADIUS        0.347f        //旋转半径
+  #define WHEEL_ROT_RADIUS        0.347f        //旋转半径
 
   // 2. 控制参数（调试用，单位：转换系数）
   #define MAX_LINEAR_SPEED  3.0f   // 最大线速度（m/s，如前进/平移）
@@ -403,9 +403,9 @@ void SystemMonitorTaskFunction(void *argument)
       // 步骤1：读取遥控器通道并映射为vx、vy、vw
       // --------------------------
       // 通道值范围转换为[-1,1]归一化值
-      float rc_vx = (ch[CH_VX] - 0) / 600.0f;  // 前后比例（-1~1）
-      float rc_vy = (ch[CH_VY] - 0) / 600.0f;  // 左右平移比例（-1~1）
-      float rc_vw = (ch[CH_VW] - 0) / 600.0f;  // 旋转比例（-1~1）
+      float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // 前后比例（-1~1）
+      float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // 左右平移比例（-1~1）
+      float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // 旋转比例（-1~1）
 
       // 映射为实际速度（乘以最大速度限制）
       vx = rc_vx * MAX_LINEAR_SPEED;    // 前后速度（正：前，负：后）
@@ -453,7 +453,7 @@ void SystemMonitorTaskFunction(void *argument)
       motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
       // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
       if (MODE == MODE_LIFT_CONTROL) {
-        int16_t ch1_val = ch[1];
+        int16_t ch1_val = RC_Receive_ch(1);
         int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
         if (m5_target > 5000) m5_target = 5000;
         else if (m5_target < -5000) m5_target = -5000;
