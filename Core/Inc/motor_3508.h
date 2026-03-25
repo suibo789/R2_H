@@ -4,50 +4,50 @@
 #include "stm32f4xx_hal.h"
 #include <stdint.h>
 #include "can.h"
-// 3508µç»úÓ²¼þ²ÎÊý
-#define ENCODER_MAX       8192    // ±àÂëÆ÷·Ö±æÂÊ£¨Ò»È¦Âö³åÊý£©
-#define PWM_MAX           16384   // ×î´óPWMÊä³ö£¨3508µçµ÷·¶Î§£©
-#define PWM_MIN          -16384   // ×îÐ¡PWMÊä³ö
+// 3508ç”µæœºç¡¬ä»¶å‚æ•°
+#define ENCODER_MAX       8192    // ç¼–ç å™¨åˆ†è¾¨çŽ‡ï¼ˆä¸€åœˆè„‰å†²æ•°ï¼‰
+#define PWM_MAX           16384   // æœ€å¤§PWMè¾“å‡ºï¼ˆ3508ç”µè°ƒèŒƒå›´ï¼‰
+#define PWM_MIN          -16384   // æœ€å°PWMè¾“å‡º
 
-#define CAN_CTRL_ID_M1M4    0x200   // ¿ØÖÆÎïÀíID 1-4ºÅµç»ú
-#define CAN_CTRL_ID_M5M8    0x1FF   // ¿ØÖÆÎïÀíID 5-8ºÅµç»ú
+#define CAN_CTRL_ID_M1M4    0x200   // æŽ§åˆ¶ç‰©ç†ID 1-4å·ç”µæœº
+#define CAN_CTRL_ID_M5M8    0x1FF   // æŽ§åˆ¶ç‰©ç†ID 5-8å·ç”µæœº
 
-// µç»ú·´À¡ID»ùµØÖ·
-#define CAN_3508_FEEDBACK_BASE 0x201  // µç»ú·´À¡ID»ùµØÖ·
+// ç”µæœºåé¦ˆIDåŸºåœ°å€
+#define CAN_3508_FEEDBACK_BASE 0x201  // ç”µæœºåé¦ˆIDåŸºåœ°å€
 
-// 1. ¶¨Òå12¸öÂß¼­µç»úID
+// 1. å®šä¹‰12ä¸ªé€»è¾‘ç”µæœºID
 typedef enum {
-    MOTOR_LOGIC_1 = 0,  // CAN1, ÎïÀíID=1
-    MOTOR_LOGIC_2,      // CAN1, ÎïÀíID=2
-    MOTOR_LOGIC_3,      // CAN1, ÎïÀíID=3
-    MOTOR_LOGIC_4,      // CAN1, ÎïÀíID=4
-    MOTOR_LOGIC_5,      // CAN1, ÎïÀíID=5
-    MOTOR_LOGIC_6,      // CAN1, ÎïÀíID=6
-    MOTOR_LOGIC_7,      // CAN2, ÎïÀíID=1  <-- Ó³Éä
-    MOTOR_LOGIC_8,      // CAN2, ÎïÀíID=2  <-- Ó³Éä
-    MOTOR_LOGIC_9,      // CAN2, ÎïÀíID=3  <-- Ó³Éä
-    MOTOR_LOGIC_10,     // CAN2, ÎïÀíID=4  <-- Ó³Éä
-    MOTOR_LOGIC_11,     // CAN2, ÎïÀíID=5  <-- Ó³Éä
-    MOTOR_LOGIC_12,     // CAN2, ÎïÀíID=6  <-- Ó³Éä
-    MOTOR_LOGIC_COUNT   // µç»ú×ÜÊý
+    MOTOR_LOGIC_1 = 0,  // CAN1, ç‰©ç†ID=1
+    MOTOR_LOGIC_2,      // CAN1, ç‰©ç†ID=2
+    MOTOR_LOGIC_3,      // CAN1, ç‰©ç†ID=3
+    MOTOR_LOGIC_4,      // CAN1, ç‰©ç†ID=4
+    MOTOR_LOGIC_5,      // CAN1, ç‰©ç†ID=5
+    MOTOR_LOGIC_6,      // CAN1, ç‰©ç†ID=6
+    MOTOR_LOGIC_7,      // CAN2, ç‰©ç†ID=1  <-- æ˜ å°„
+    MOTOR_LOGIC_8,      // CAN2, ç‰©ç†ID=2  <-- æ˜ å°„
+    MOTOR_LOGIC_9,      // CAN2, ç‰©ç†ID=3  <-- æ˜ å°„
+    MOTOR_LOGIC_10,     // CAN2, ç‰©ç†ID=4  <-- æ˜ å°„
+    MOTOR_LOGIC_11,     // CAN2, ç‰©ç†ID=5  <-- æ˜ å°„
+    MOTOR_LOGIC_12,     // CAN2, ç‰©ç†ID=6  <-- æ˜ å°„
+    MOTOR_LOGIC_COUNT   // ç”µæœºæ€»æ•°
 } Motor_Logic_ID;
 
-// 2. ¶¨ÒåÃ¿¸öÂß¼­µç»ú¶ÔÓ¦µÄCAN×ÜÏßºÍÎïÀíID
+// 2. å®šä¹‰æ¯ä¸ªé€»è¾‘ç”µæœºå¯¹åº”çš„CANæ€»çº¿å’Œç‰©ç†ID
 typedef struct {
     CAN_HandleTypeDef* can_handle;
     uint8_t physical_id;
 } Motor_ID_Mapping;
 
-// Õâ¸öÊý×éÊÇÈí¼þ²ãÃæµÄºËÐÄÓ³Éä±í
+// è¿™ä¸ªæ•°ç»„æ˜¯è½¯ä»¶å±‚é¢çš„æ ¸å¿ƒæ˜ å°„è¡¨
 static const Motor_ID_Mapping motor_id_map[MOTOR_LOGIC_COUNT] = {
-    // CAN1 µç»ú
+    // CAN1 ç”µæœº
     {&hcan1, 1},  // MOTOR_LOGIC_1
     {&hcan1, 2},  // MOTOR_LOGIC_2
     {&hcan1, 3},  // MOTOR_LOGIC_3
     {&hcan1, 4},  // MOTOR_LOGIC_4
     {&hcan1, 5},  // MOTOR_LOGIC_5
     {&hcan1, 6},  // MOTOR_LOGIC_6
-    // CAN2 µç»ú (ÎïÀíID 1-6 Ó³Éäµ½Âß¼­ID 7-12)
+    // CAN2 ç”µæœº (ç‰©ç†ID 1-6 æ˜ å°„åˆ°é€»è¾‘ID 7-12)
     {&hcan2, 1},  // MOTOR_LOGIC_7
     {&hcan2, 2},  // MOTOR_LOGIC_8
     {&hcan2, 3},  // MOTOR_LOGIC_9
@@ -55,91 +55,91 @@ static const Motor_ID_Mapping motor_id_map[MOTOR_LOGIC_COUNT] = {
     {&hcan2, 5},  // MOTOR_LOGIC_11
     {&hcan2, 6},  // MOTOR_LOGIC_12
 };
-// Ã¿¸ö×ÜÏßµÄ¿ØÖÆIDÓ³Éä
+// æ¯ä¸ªæ€»çº¿çš„æŽ§åˆ¶IDæ˜ å°„
 typedef struct {
-    uint16_t ctrl_id1;  // ¿ØÖÆÎïÀíID 1-4 ¡ú ¹Ì¶¨0x200
-    uint16_t ctrl_id2;  // ¿ØÖÆÎïÀíID 5-8 ¡ú ¹Ì¶¨0x1FF
+    uint16_t ctrl_id1;  // æŽ§åˆ¶ç‰©ç†ID 1-4 â†’ å›ºå®š0x200
+    uint16_t ctrl_id2;  // æŽ§åˆ¶ç‰©ç†ID 5-8 â†’ å›ºå®š0x1FF
 } CAN_Ctrl_ID_Map;
 
-// CAN1ºÍCAN2µÄ¿ØÖÆID
+// CAN1å’ŒCAN2çš„æŽ§åˆ¶ID
 static const CAN_Ctrl_ID_Map can_ctrl_id_map[] = {
-    {0x200, 0x1FF},  // CAN1¿ØÖÆID
-    {0x200, 0x1FF}   // CAN2¿ØÖÆID£¨×ÜÏß¶ÀÁ¢£¬ID¿ÉÖØ¸´£©
+    {0x200, 0x1FF},  // CAN1æŽ§åˆ¶ID
+    {0x200, 0x1FF}   // CAN2æŽ§åˆ¶IDï¼ˆæ€»çº¿ç‹¬ç«‹ï¼ŒIDå¯é‡å¤ï¼‰
 };
 
-// µç»úÊýÁ¿¶¨Òå
-#define CAN1_MOTOR_COUNT 6  // CAN1¿ØÖÆ6¸öµç»ú
-#define CAN2_MOTOR_COUNT 6  // CAN2¿ØÖÆ6¸öµç»ú
+// ç”µæœºæ•°é‡å®šä¹‰
+#define CAN1_MOTOR_COUNT 6  // CAN1æŽ§åˆ¶6ä¸ªç”µæœº
+#define CAN2_MOTOR_COUNT 6  // CAN2æŽ§åˆ¶6ä¸ªç”µæœº
 #define TOTAL_MOTOR_COUNT (CAN1_MOTOR_COUNT + CAN2_MOTOR_COUNT)
-// PID¿ØÖÆÄ£Ê½
+// PIDæŽ§åˆ¶æ¨¡å¼
 typedef enum {
-    PID_POSITION = 0,  // Î»ÖÃÊ½PID
-    PID_VELOCITY       // ËÙ¶ÈÊ½PID£¨ÔöÁ¿Ê½£©
+    PID_POSITION = 0,  // ä½ç½®å¼PID
+    PID_VELOCITY       // é€Ÿåº¦å¼PIDï¼ˆå¢žé‡å¼ï¼‰
 } PID_Mode;
 
-// PID²ÎÊý½á¹¹Ìå
+// PIDå‚æ•°ç»“æž„ä½“
 typedef struct {
-    PID_Mode mode;         // ¿ØÖÆÄ£Ê½
-    float kp;              // ±ÈÀýÏµÊý
-    float ki;              // »ý·ÖÏµÊý
-    float kd;              // Î¢·ÖÏµÊý
-    float max_out;         // Êä³ö×î´óÖµ£¨ÏÞ·ù£©
-    float max_iout;        // »ý·ÖÏî×î´óÖµ£¨·À±¥ºÍ£©
-    float target;          // Ä¿±êÖµ
-    float feedback;        // ·´À¡Öµ
-    float output;          // Êä³öÖµ
-    float p_out;           // ±ÈÀýÏîÊä³ö
-    float i_out;           // »ý·ÖÏîÊä³ö
-    float d_out;           // Î¢·ÖÏîÊä³ö
-    float error[3];        // Îó²î»º´æ£¨0:µ±Ç°,1:ÉÏÒ»´Î,2:ÉÏÉÏ´Î£©
+    PID_Mode mode;         // æŽ§åˆ¶æ¨¡å¼
+    float kp;              // æ¯”ä¾‹ç³»æ•°
+    float ki;              // ç§¯åˆ†ç³»æ•°
+    float kd;              // å¾®åˆ†ç³»æ•°
+    float max_out;         // è¾“å‡ºæœ€å¤§å€¼ï¼ˆé™å¹…ï¼‰
+    float max_iout;        // ç§¯åˆ†é¡¹æœ€å¤§å€¼ï¼ˆé˜²é¥±å’Œï¼‰
+    float target;          // ç›®æ ‡å€¼
+    float feedback;        // åé¦ˆå€¼
+    float output;          // è¾“å‡ºå€¼
+    float p_out;           // æ¯”ä¾‹é¡¹è¾“å‡º
+    float i_out;           // ç§¯åˆ†é¡¹è¾“å‡º
+    float d_out;           // å¾®åˆ†é¡¹è¾“å‡º
+    float error[3];        // è¯¯å·®ç¼“å­˜ï¼ˆ0:å½“å‰,1:ä¸Šä¸€æ¬¡,2:ä¸Šä¸Šæ¬¡ï¼‰
 } PID_HandleTypeDef;
 
-// µ¥µç»ú×´Ì¬½á¹¹Ìå
+// å•ç”µæœºçŠ¶æ€ç»“æž„ä½“
 typedef struct {
-    uint16_t ecd;          // µ±Ç°±àÂëÆ÷Öµ£¨0~8191£©
-    int16_t speed;         // µ±Ç°×ªËÙ£¨dps£©
-    int16_t current;       // µ±Ç°µçÁ÷£¨mA£©
-    uint8_t temp;          // ÎÂ¶È£¨¡æ£©
-    int32_t total_ecd;     // ×Ü±àÂëÆ÷Öµ£¨ÀÛ¼ÆÈ¦Êý£¬´¦ÀíÒç³ö£©
-    uint16_t last_ecd;     // ÉÏÒ»´Î±àÂëÆ÷Öµ
-    int16_t target_speed;  // Ä¿±ê×ªËÙ£¨dps£©
-    int32_t target_angle;  // Ä¿±ê½Ç¶È£¨¶È£¬½Ç¶È»·ÓÃ£¬¶àÈ¦£©
-    int16_t output;        // µ±Ç°PWMÊä³ö
-    uint8_t init_flag;     // ³õÊ¼»¯±êÖ¾£¨0:Î´³õÊ¼»¯,1:ÒÑ³õÊ¼»¯£©
+    uint16_t ecd;          // å½“å‰ç¼–ç å™¨å€¼ï¼ˆ0~8191ï¼‰
+    int16_t speed;         // å½“å‰è½¬é€Ÿï¼ˆdpsï¼‰
+    int16_t current;       // å½“å‰ç”µæµï¼ˆmAï¼‰
+    uint8_t temp;          // æ¸©åº¦ï¼ˆâ„ƒï¼‰
+    int32_t total_ecd;     // æ€»ç¼–ç å™¨å€¼ï¼ˆç´¯è®¡åœˆæ•°ï¼Œå¤„ç†æº¢å‡ºï¼‰
+    uint16_t last_ecd;     // ä¸Šä¸€æ¬¡ç¼–ç å™¨å€¼
+    int16_t target_speed;  // ç›®æ ‡è½¬é€Ÿï¼ˆdpsï¼‰
+    int32_t target_angle;  // ç›®æ ‡è§’åº¦ï¼ˆåº¦ï¼Œè§’åº¦çŽ¯ç”¨ï¼Œå¤šåœˆï¼‰
+    int16_t output;        // å½“å‰PWMè¾“å‡º
+    uint8_t init_flag;     // åˆå§‹åŒ–æ ‡å¿—ï¼ˆ0:æœªåˆå§‹åŒ–,1:å·²åˆå§‹åŒ–ï¼‰
 } Motor3508_HandleTypeDef;
 
-// 12µç»ú¼¯ºÏ½á¹¹Ìå
+// 12ç”µæœºé›†åˆç»“æž„ä½“
 typedef struct {
     Motor3508_HandleTypeDef motors[MOTOR_LOGIC_COUNT];
 } Motor3508_GroupTypeDef;
 
-// 12µç»úPID²ÎÊý¼¯ºÏ
+// 12ç”µæœºPIDå‚æ•°é›†åˆ
 typedef struct {
     PID_HandleTypeDef speed_pid[MOTOR_LOGIC_COUNT];
     PID_HandleTypeDef angle_pid[MOTOR_LOGIC_COUNT];
 } Motor3508_PIDGroupTypeDef;
 
 
-// È«¾Ö±äÁ¿ÉùÃ÷
-extern CAN_HandleTypeDef hcan1;                     // CAN¾ä±ú
+// å…¨å±€å˜é‡å£°æ˜Ž
+extern CAN_HandleTypeDef hcan1;                     // CANå¥æŸ„
 extern CAN_HandleTypeDef hcan2;
-extern Motor3508_GroupTypeDef motor3508_group;      // 12µç»ú¼¯ºÏ
-extern Motor3508_PIDGroupTypeDef motor3508_pid;     // 12µç»úPID²ÎÊý¼¯ºÏ
+extern Motor3508_GroupTypeDef motor3508_group;      // 12ç”µæœºé›†åˆ
+extern Motor3508_PIDGroupTypeDef motor3508_pid;     // 12ç”µæœºPIDå‚æ•°é›†åˆ
 
-// º¯ÊýÉùÃ÷
+// å‡½æ•°å£°æ˜Ž
 void Motor3508_PID_Init(void);
 float Motor3508_SpeedPID_Calc(PID_HandleTypeDef *pid, int16_t target, int16_t feedback);
 float Motor3508_AnglePID_Calc(PID_HandleTypeDef *pid, int32_t target, int32_t feedback);
-void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *data); // Ôö¼Óhcan²ÎÊý
+void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *data); // å¢žåŠ hcanå‚æ•°
 void Motor3508_CalcTotalECD(Motor3508_HandleTypeDef *motor);
 void Motor3508_SpeedControl(void);
 void Motor3508_AngleControl(void);
-// ·ÏÆú¾ÉµÄ·¢ËÍº¯Êý£¬Ê¹ÓÃÐÂµÄ¡¢»ùÓÚÂß¼­IDµÄº¯Êý
+// åºŸå¼ƒæ—§çš„å‘é€å‡½æ•°ï¼Œä½¿ç”¨æ–°çš„ã€åŸºäºŽé€»è¾‘IDçš„å‡½æ•°
 // void Motor3508_SendCmd_CAN1(...);
 // void Motor3508_SendCmd_CAN2(...);
-void Motor3508_Send_All_Cmd(void); // ÐÂµÄ·¢ËÍº¯Êý
-void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//ÂöËþµç»úµÄ¾ø¶ÔÎ»ÖÃ·¢ËÍº¯Êý
-void CAN2_Send_SpeedControlCmd(int32_t speedControl);//ÂöËþµç»úµÄËÙ¶È¿ØÖÆ·¢ËÍº¯Êý
+void Motor3508_Send_All_Cmd(void); // æ–°çš„å‘é€å‡½æ•°
+void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//è„‰å¡”ç”µæœºçš„ç»å¯¹ä½ç½®å‘é€å‡½æ•°
+void CAN2_Send_SpeedControlCmd(int32_t speedControl);//è„‰å¡”ç”µæœºçš„é€Ÿåº¦æŽ§åˆ¶å‘é€å‡½æ•°
 
 #endif
 

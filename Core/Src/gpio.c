@@ -47,15 +47,15 @@ void MX_GPIO_Init(void)
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
   __HAL_RCC_GPIOF_CLK_ENABLE();
-	 //¶¨ÒåGPIO³õÊ¼»¯½á¹¹Ìå
+	 //å®šä¹‰GPIOåˆå§‹åŒ–ç»“æž„ä½“
     GPIO_InitTypeDef GPIO_InitStruct = {0};
 
-    //ÅäÖÃÒý½Å²ÎÊý
-    GPIO_InitStruct.Pin = GPIO_PIN_0 | GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3|GPIO_PIN_4;      // Ñ¡ÔñÒý½Å(ÕâÀïÐè¸ü¸Ä)
-    GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;    // ÍÆÍìÊä³öÄ£Ê½
-    GPIO_InitStruct.Pull = GPIO_NOPULL;    // ²»ÉÏÀ­²»ÏÂÀ­
-    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;   // µÍËÙÊä³ö
-    //³õÊ¼»¯GPIO
+    //é…ç½®å¼•è„šå‚æ•°
+    GPIO_InitStruct.Pin = GPIO_PIN_0 | GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3|GPIO_PIN_4;      // é€‰æ‹©å¼•è„š(è¿™é‡Œéœ€æ›´æ”¹)
+    GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;    // æŽ¨æŒ½è¾“å‡ºæ¨¡å¼
+    GPIO_InitStruct.Pull = GPIO_NOPULL;    // ä¸ä¸Šæ‹‰ä¸ä¸‹æ‹‰
+    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;   // ä½Žé€Ÿè¾“å‡º
+    //åˆå§‹åŒ–GPIO
     HAL_GPIO_Init(GPIOF, &GPIO_InitStruct);
 
 }

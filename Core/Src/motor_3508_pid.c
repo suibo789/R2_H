@@ -2,11 +2,11 @@
 #include "math.h"
 #include "stdio.h"
 #include "stm32f4xx_hal_can.h"
-// È«¾Ö±äÁ¿¶¨Òå
-Motor3508_PIDGroupTypeDef motor3508_pid;  // ³õÊ¼»¯PID²ÎÊı¼¯ºÏ
+// å…¨å±€å˜é‡å®šä¹‰
+Motor3508_PIDGroupTypeDef motor3508_pid;  // åˆå§‹åŒ–PIDå‚æ•°é›†åˆ
 
 /**
- * @brief  ÏŞ·ùº¯Êı£¨ºê¶¨Òå£©
+ * @brief  é™å¹…å‡½æ•°ï¼ˆå®å®šä¹‰ï¼‰
  */
 #define LIMIT(val, max, min) do { \
     if (val > max) val = max;     \
@@ -14,21 +14,22 @@ Motor3508_PIDGroupTypeDef motor3508_pid;  // ³õÊ¼»¯PID²ÎÊı¼¯ºÏ
 } while(0)
 
 /**
- * @brief  PID²ÎÊı³õÊ¼»¯£¨ËÙ¶È»·+½Ç¶È»·£©
+ * @brief  PIDå‚æ•°åˆå§‹åŒ–ï¼ˆé€Ÿåº¦ç¯+è§’åº¦ç¯ï¼‰
  */
 void Motor3508_PID_Init(void) {
-    // Í¨ÓÃËÙ¶È»·PID²ÎÊı£¨ID1-ID4µ×ÅÌÓÅÏÈ±£³Ö£©
+    // é€šç”¨é€Ÿåº¦ç¯PIDå‚æ•°ï¼ˆID1-ID4åº•ç›˜ä¼˜å…ˆä¿æŒï¼‰
     float speed_kp = 2.6f, speed_ki = 0.02f, speed_kd = 0.0f;
-    // Í¨ÓÃ½Ç¶È»·PID²ÎÊı£¨Ä¬ÈÏÖµ£©
+    // é€šç”¨è§’åº¦ç¯PIDå‚æ•°ï¼ˆé»˜è®¤å€¼ï¼‰
     float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
 
-    // Î»ÖÃ»·µç»ú(ID6-ID12)
-    float pos_speed_kp = 1.4f, pos_speed_ki = 0.0f, pos_speed_kd = 0.0f;
-    float pos_angle_kp = 2.4f, pos_angle_ki = 0.0f, pos_angle_kd = 0.02f;
+    // ä½ç½®ç¯ç”µæœº(ID6-ID12)
+    // è¿™ä¸€ç»„é€‚åº¦å¢å¼ºäº†æŠ—è´Ÿè½½èƒ½åŠ›ï¼šå†…ç¯è¡¥ä¸€ç‚¹ç§¯åˆ†ï¼Œå¤–ç¯æ”¾å®½é€Ÿåº¦ç»™å®šä¸Šé™ã€‚
+    float pos_speed_kp = 2.0f, pos_speed_ki = 0.015f, pos_speed_kd = 0.0f;
+    float pos_angle_kp = 3.2f, pos_angle_ki = 0.0f, pos_angle_kd = 0.03f;
     
-    // ³õÊ¼»¯ËùÓĞµç»úµÄPID
+    // åˆå§‹åŒ–æ‰€æœ‰ç”µæœºçš„PID
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
-        // ËÙ¶È»·PID£¨Î»ÖÃÊ½£©
+        // é€Ÿåº¦ç¯PIDï¼ˆä½ç½®å¼ï¼‰
         motor3508_pid.speed_pid[i].mode = PID_POSITION;
         motor3508_pid.speed_pid[i].kp = speed_kp;
         motor3508_pid.speed_pid[i].ki = speed_ki;
@@ -36,7 +37,7 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.speed_pid[i].max_out = PWM_MAX;
         motor3508_pid.speed_pid[i].max_iout = 1000.0f;
         
-        // ½Ç¶È»·PID£¨Î»ÖÃÊ½£©
+        // è§’åº¦ç¯PIDï¼ˆä½ç½®å¼ï¼‰
         motor3508_pid.angle_pid[i].mode = PID_POSITION;
         motor3508_pid.angle_pid[i].kp = angle_kp;
         motor3508_pid.angle_pid[i].ki = angle_ki;
@@ -45,51 +46,51 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.angle_pid[i].max_iout = 0.0f;
     }
 
-    // ID6-ID12½Ç¶È»·×¨ÓÃ²ÎÊı£¨¸üÈáºÍ£¬¼õÉÙ»ØÌø£©
+    // ID6-ID12è§’åº¦ç¯ä¸“ç”¨å‚æ•°ï¼ˆæ›´æŸ”å’Œï¼Œå‡å°‘å›è·³ï¼‰
     for (int i = 5; i <= 11; i++) {
         motor3508_pid.speed_pid[i].kp = pos_speed_kp;
         motor3508_pid.speed_pid[i].ki = pos_speed_ki;
         motor3508_pid.speed_pid[i].kd = pos_speed_kd;
-        motor3508_pid.speed_pid[i].max_iout = 200.0f;
+        motor3508_pid.speed_pid[i].max_iout = 1200.0f;
 
         motor3508_pid.angle_pid[i].kp = pos_angle_kp;
         motor3508_pid.angle_pid[i].ki = pos_angle_ki;
         motor3508_pid.angle_pid[i].kd = pos_angle_kd;
-        motor3508_pid.angle_pid[i].max_out = 1200.0f;
+        motor3508_pid.angle_pid[i].max_out = 2200.0f;
     }
 
-    motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5¹Ì¶¨ÎªËÙ¶È»·
+    motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5å›ºå®šä¸ºé€Ÿåº¦ç¯
 }
 
 /**
- * @brief  ËÙ¶È»·PID¼ÆËã
- * @param  pid: PID¾ä±ú
- * @param  target: Ä¿±êËÙ¶È£¨dps£©
- * @param  feedback: Êµ¼ÊËÙ¶È£¨dps£©
- * @retval PIDÊä³ö£¨PWM£©
+ * @brief  é€Ÿåº¦ç¯PIDè®¡ç®—
+ * @param  pid: PIDå¥æŸ„
+ * @param  target: ç›®æ ‡é€Ÿåº¦ï¼ˆdpsï¼‰
+ * @param  feedback: å®é™…é€Ÿåº¦ï¼ˆdpsï¼‰
+ * @retval PIDè¾“å‡ºï¼ˆPWMï¼‰
  */
 float Motor3508_SpeedPID_Calc(PID_HandleTypeDef *pid, int16_t target, int16_t feedback) {
     if (pid == NULL) return 0.0f;
 
-    // ¸üĞÂÄ¿±êÓë·´À¡
+    // æ›´æ–°ç›®æ ‡ä¸åé¦ˆ
     pid->target = target;
     pid->feedback = feedback;
 
-    // ¼ÆËãµ±Ç°Îó²î
-    pid->error[2] = pid->error[1];  // ÉÏÉÏ´ÎÎó²î
-    pid->error[1] = pid->error[0];  // ÉÏ´ÎÎó²î
-    pid->error[0] = pid->target - pid->feedback;  // µ±Ç°Îó²î
+    // è®¡ç®—å½“å‰è¯¯å·®
+    pid->error[2] = pid->error[1];  // ä¸Šä¸Šæ¬¡è¯¯å·®
+    pid->error[1] = pid->error[0];  // ä¸Šæ¬¡è¯¯å·®
+    pid->error[0] = pid->target - pid->feedback;  // å½“å‰è¯¯å·®
 
-    // Î»ÖÃÊ½PID¼ÆËã
+    // ä½ç½®å¼PIDè®¡ç®—
     if (pid->mode == PID_POSITION) {
         pid->p_out = pid->kp * pid->error[0];
         pid->i_out += pid->ki * pid->error[0];
         pid->d_out = pid->kd * (pid->error[0] - pid->error[1]);
 
-        // »ı·ÖÏŞ·ù
+        // ç§¯åˆ†é™å¹…
         LIMIT(pid->i_out, pid->max_iout, -pid->max_iout);
 
-        // ×ÜÊä³ö
+        // æ€»è¾“å‡º
         pid->output = pid->p_out + pid->i_out + pid->d_out;
         LIMIT(pid->output, pid->max_out, -pid->max_out);
     }
@@ -98,11 +99,11 @@ float Motor3508_SpeedPID_Calc(PID_HandleTypeDef *pid, int16_t target, int16_t fe
 }
 
 /**
- * @brief  ½Ç¶È»·PID¼ÆËã£¨Êä³ö×÷ÎªËÙ¶È»·Ä¿±ê£©
- * @param  pid: PID¾ä±ú
- * @param  target: Ä¿±ê½Ç¶È£¨×Ü±àÂëÆ÷Öµ£©
- * @param  feedback: Êµ¼Ê½Ç¶È£¨×Ü±àÂëÆ÷Öµ£©
- * @retval Ä¿±êËÙ¶È£¨dps£©
+ * @brief  è§’åº¦ç¯PIDè®¡ç®—ï¼ˆè¾“å‡ºä½œä¸ºé€Ÿåº¦ç¯ç›®æ ‡ï¼‰
+ * @param  pid: PIDå¥æŸ„
+ * @param  target: ç›®æ ‡è§’åº¦ï¼ˆæ€»ç¼–ç å™¨å€¼ï¼‰
+ * @param  feedback: å®é™…è§’åº¦ï¼ˆæ€»ç¼–ç å™¨å€¼ï¼‰
+ * @retval ç›®æ ‡é€Ÿåº¦ï¼ˆdpsï¼‰
  */
 float Motor3508_AnglePID_Calc(PID_HandleTypeDef *pid, int32_t target, int32_t feedback) {
     if (pid == NULL) return 0.0f;
@@ -114,7 +115,7 @@ float Motor3508_AnglePID_Calc(PID_HandleTypeDef *pid, int32_t target, int32_t fe
     pid->error[1] = pid->error[0];
     pid->error[0] = pid->target - pid->feedback;
 
-    // Î»ÖÃÊ½PID¼ÆËã
+    // ä½ç½®å¼PIDè®¡ç®—
     if (pid->mode == PID_POSITION) {
         pid->p_out = pid->kp * pid->error[0];
         pid->i_out += pid->ki * pid->error[0];
@@ -129,13 +130,13 @@ float Motor3508_AnglePID_Calc(PID_HandleTypeDef *pid, int32_t target, int32_t fe
 }
 
 /**
- * @brief  ¼ÆËã×Ü±àÂëÆ÷Öµ£¨´¦Àí0~8191Òç³ö£©
- * @param  motor: µç»ú¾ä±ú
+ * @brief  è®¡ç®—æ€»ç¼–ç å™¨å€¼ï¼ˆå¤„ç†0~8191æº¢å‡ºï¼‰
+ * @param  motor: ç”µæœºå¥æŸ„
  */
 void Motor3508_CalcTotalECD(Motor3508_HandleTypeDef *motor) {
     if (motor == NULL) return;
 
-    // ³õÊ¼»¯£ºµÚÒ»´ÎÔËĞĞ¼ÇÂ¼³õÊ¼Öµ
+    // åˆå§‹åŒ–ï¼šç¬¬ä¸€æ¬¡è¿è¡Œè®°å½•åˆå§‹å€¼
     if (motor->init_flag == 0) {
         motor->last_ecd = motor->ecd;
         motor->total_ecd = 0;
@@ -143,22 +144,22 @@ void Motor3508_CalcTotalECD(Motor3508_HandleTypeDef *motor) {
         return;
     }
 
-    // ¼ÆËã±àÂëÆ÷ÔöÁ¿
+    // è®¡ç®—ç¼–ç å™¨å¢é‡
     int16_t delta = motor->ecd - motor->last_ecd;
-    // ´¦ÀíÒç³ö£¨Õı×ªÒç³ö£º8191¡ú0£¬ÔöÁ¿Ó¦Îª+1£»·´×ªÒç³ö£º0¡ú8191£¬ÔöÁ¿Ó¦Îª-1£©
+    // å¤„ç†æº¢å‡ºï¼ˆæ­£è½¬æº¢å‡ºï¼š8191â†’0ï¼Œå¢é‡åº”ä¸º+1ï¼›åè½¬æº¢å‡ºï¼š0â†’8191ï¼Œå¢é‡åº”ä¸º-1ï¼‰
     if (delta > ENCODER_MAX / 2) {
         delta -= ENCODER_MAX;
     } else if (delta < -ENCODER_MAX / 2) {
         delta += ENCODER_MAX;
     }
 
-    // ÀÛ¼Ó×Ü±àÂëÆ÷Öµ
+    // ç´¯åŠ æ€»ç¼–ç å™¨å€¼
     motor->total_ecd += delta;
-    motor->last_ecd = motor->ecd;  // ¸üĞÂÉÏ´ÎÖµ
+    motor->last_ecd = motor->ecd;  // æ›´æ–°ä¸Šæ¬¡å€¼
 }
 
 /**
- * @brief  12µç»úËÙ¶È¿ØÖÆÖ÷º¯Êı£¨ÖÜÆÚ10msµ÷ÓÃ£©
+ * @brief  12ç”µæœºé€Ÿåº¦æ§åˆ¶ä¸»å‡½æ•°ï¼ˆå‘¨æœŸ10msè°ƒç”¨ï¼‰
  */
 void Motor3508_SpeedControl(void) {
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
@@ -173,11 +174,11 @@ void Motor3508_SpeedControl(void) {
 }
 
 /**
- * @brief  ½Ç¶È¿ØÖÆÖ÷º¯Êı£¨¼¶ÁªPID£º½Ç¶È»·¡úËÙ¶È»·£©
+ * @brief  è§’åº¦æ§åˆ¶ä¸»å‡½æ•°ï¼ˆçº§è”PIDï¼šè§’åº¦ç¯â†’é€Ÿåº¦ç¯ï¼‰
  */
 void Motor3508_AngleControl(void) {
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
-    // ½öID6-ID12Ê¹ÓÃ½Ç¶È»·¿ØÖÆ
+    // ä»…ID6-ID12ä½¿ç”¨è§’åº¦ç¯æ§åˆ¶
     if (i != 5 && i != 6 && i != 7 && i != 8 && i != 9 && i != 10 && i != 11) {
         continue;
     }
@@ -186,13 +187,13 @@ void Motor3508_AngleControl(void) {
         PID_HandleTypeDef* angle_pid = &motor3508_pid.angle_pid[i];
         PID_HandleTypeDef* speed_pid = &motor3508_pid.speed_pid[i];
         
-        // 1. ½Ç¶È»·¼ÆËã£ºÄ¿±ê½Ç¶È¡úËÙ¶ÈÄ¿±ê
+        // 1. è§’åº¦ç¯è®¡ç®—ï¼šç›®æ ‡è§’åº¦â†’é€Ÿåº¦ç›®æ ‡
         float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, motor->total_ecd * 360.0f / ENCODER_MAX);
         
-        if (speed_target > 3000.0f) speed_target = 3000.0f;
-        else if (speed_target < -3000.0f) speed_target = -3000.0f;
+        if (speed_target > 3500.0f) speed_target = 3500.0f;
+        else if (speed_target < -3500.0f) speed_target = -3500.0f;
 
-        // 2. Ğ¡Îó²îÇøÇå¿ÕËÙ¶È»·²ĞÁô£¬±ÜÃâÄ¿±êµã¸½½üÀ´»Ø»ØÌø
+        // 2. å°è¯¯å·®åŒºæ¸…ç©ºé€Ÿåº¦ç¯æ®‹ç•™ï¼Œé¿å…ç›®æ ‡ç‚¹é™„è¿‘æ¥å›å›è·³
         if (fabsf(angle_pid->error[0]) < 4.0f) {
             motor->target_speed = 0;
             speed_pid->i_out = 0.0f;
@@ -202,10 +203,11 @@ void Motor3508_AngleControl(void) {
             continue;
         }
 
-        // 3. ¼¶ÁªÊä³ö£º½Ç¶È»·Ö»¸üĞÂËÙ¶ÈÄ¿±ê£¬ËÙ¶È»·Í³Ò»ÔÚMotor3508_SpeedControlÀïÖ´ĞĞÒ»´Î
+        // 3. çº§è”è¾“å‡ºï¼šè§’åº¦ç¯åªæ›´æ–°é€Ÿåº¦ç›®æ ‡ï¼Œé€Ÿåº¦ç¯ç»Ÿä¸€åœ¨Motor3508_SpeedControlé‡Œæ‰§è¡Œä¸€æ¬¡
         motor->target_speed = (int16_t)speed_target;
     }
 }
+
 
 
 

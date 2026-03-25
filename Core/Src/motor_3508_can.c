@@ -5,41 +5,41 @@
 #include <can.h>
 #include "cmsis_os.h"
 
-// È«¾Ö±äÁ¿¶¨Òå
-Motor3508_GroupTypeDef motor3508_group = {0};  // ³õÊ¼»¯µç»ú¼¯ºÏ
+// å…¨å±€å˜é‡å®šä¹‰
+Motor3508_GroupTypeDef motor3508_group = {0};  // åˆå§‹åŒ–ç”µæœºé›†åˆ
 /**
- * @brief  3508µç»úCAN³õÊ¼»¯£¨ÅäÖÃ²¨ÌØÂÊ1Mbps£¬±ê×¼Ö¡£¬ÂË²¨Æ÷£©
- * @note   ĞèÔÚCubeMXÖĞ¿ªÆôCAN1Ê±ÖÓ£¬»òÊÖ¶¯Ê¹ÄÜ
+ * @brief  3508ç”µæœºCANåˆå§‹åŒ–ï¼ˆé…ç½®æ³¢ç‰¹ç‡1Mbpsï¼Œæ ‡å‡†å¸§ï¼Œæ»¤æ³¢å™¨ï¼‰
+ * @note   éœ€åœ¨CubeMXä¸­å¼€å¯CAN1æ—¶é’Ÿï¼Œæˆ–æ‰‹åŠ¨ä½¿èƒ½
 // */
 
 /**
- * @brief  CAN½ÓÊÕFIFO0ÖĞ¶Ï»Øµ÷º¯Êı£¨Çø·ÖCAN1/CAN2£©
+ * @brief  CANæ¥æ”¶FIFO0ä¸­æ–­å›è°ƒå‡½æ•°ï¼ˆåŒºåˆ†CAN1/CAN2ï¼‰
  */
 void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
     CAN_RxHeaderTypeDef rx_header;
     uint8_t rx_data[8];
 
     if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data) == HAL_OK) {
-        // ¼ì²éÊÇ·ñÊÇ3508µç»úµÄ·´À¡ID (0x201 ~ 0x208)
+        // æ£€æŸ¥æ˜¯å¦æ˜¯3508ç”µæœºçš„åé¦ˆID (0x201 ~ 0x208)
         if (rx_header.StdId >= CAN_3508_FEEDBACK_BASE && rx_header.StdId <= CAN_3508_FEEDBACK_BASE + 7) {
-            // µ÷ÓÃ½âÎöº¯Êı£¬²¢´«ÈëCAN×ÜÏß¾ä±ú
+            // è°ƒç”¨è§£æå‡½æ•°ï¼Œå¹¶ä¼ å…¥CANæ€»çº¿å¥æŸ„
             Motor3508_ParseFeedback(hcan, rx_header.StdId, rx_data);
         }
     }
 }
 
 /**
- * @brief  ½âÎö3508µç»ú·´À¡Êı¾İ
- * @param  hcan: ²úÉúÖĞ¶ÏµÄCAN×ÜÏß¾ä±ú (CAN1»òCAN2)
- * @param  std_id: CAN±ê×¼ID (0x201~0x208)
- * @param  data: ½ÓÊÕµÄ8×Ö½ÚÊı¾İ
+ * @brief  è§£æ3508ç”µæœºåé¦ˆæ•°æ®
+ * @param  hcan: äº§ç”Ÿä¸­æ–­çš„CANæ€»çº¿å¥æŸ„ (CAN1æˆ–CAN2)
+ * @param  std_id: CANæ ‡å‡†ID (0x201~0x208)
+ * @param  data: æ¥æ”¶çš„8å­—èŠ‚æ•°æ®
  */
 void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *data) {
-    // 1. ´Ó·´À¡IDÖĞÌáÈ¡ÎïÀíID
+    // 1. ä»åé¦ˆIDä¸­æå–ç‰©ç†ID
     uint8_t physical_id = std_id - CAN_3508_FEEDBACK_BASE + 1; // +1 because ID=0x201 -> physical_id=1
 
-    // 2. ¸ù¾İ "CAN×ÜÏß" ºÍ "ÎïÀíID" ²éÕÒ¶ÔÓ¦µÄ "Âß¼­µç»úID"
-    Motor_Logic_ID logic_id = MOTOR_LOGIC_COUNT; // ³õÊ¼»¯ÎªÎŞĞ§Öµ
+    // 2. æ ¹æ® "CANæ€»çº¿" å’Œ "ç‰©ç†ID" æŸ¥æ‰¾å¯¹åº”çš„ "é€»è¾‘ç”µæœºID"
+    Motor_Logic_ID logic_id = MOTOR_LOGIC_COUNT; // åˆå§‹åŒ–ä¸ºæ— æ•ˆå€¼
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
         if (motor_id_map[i].can_handle == hcan && motor_id_map[i].physical_id == physical_id) {
             logic_id = (Motor_Logic_ID)i;
@@ -47,13 +47,13 @@ void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *
         }
     }
 
-    // Èç¹ûÃ»ÕÒµ½£¬ËµÃ÷Õâ¸öID²»ÔÚÎÒÃÇµÄÓ³Éä±íÖĞ£¬Ö±½Ó·µ»Ø
+    // å¦‚æœæ²¡æ‰¾åˆ°ï¼Œè¯´æ˜è¿™ä¸ªIDä¸åœ¨æˆ‘ä»¬çš„æ˜ å°„è¡¨ä¸­ï¼Œç›´æ¥è¿”å›
     if (logic_id == MOTOR_LOGIC_COUNT) {
         // printf("Unknown motor: CAN%c, Physical ID=%d\n", (hcan->Instance == CAN1) ? '1' : '2', physical_id);
         return;
     }
     
-    // 3. ÏÖÔÚÎÒÃÇÓĞÁËÕıÈ·µÄÂß¼­ID£¬¿ÉÒÔ¸üĞÂµç»ú×´Ì¬ÁË
+    // 3. ç°åœ¨æˆ‘ä»¬æœ‰äº†æ­£ç¡®çš„é€»è¾‘IDï¼Œå¯ä»¥æ›´æ–°ç”µæœºçŠ¶æ€äº†
     Motor3508_HandleTypeDef *motor = &motor3508_group.motors[logic_id];
 
     motor->ecd = (data[0] << 8) | data[1];
@@ -63,24 +63,24 @@ void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *
 
     Motor3508_CalcTotalECD(motor);
     
-    // µ÷ÊÔĞÅÏ¢£¬È·ÈÏÓ³ÉäÊÇ·ñÕıÈ·
+    // è°ƒè¯•ä¿¡æ¯ï¼Œç¡®è®¤æ˜ å°„æ˜¯å¦æ­£ç¡®
     // printf("Logic ID=%d, Speed=%d\n", logic_id + 1, motor->speed);
 }
 
 /**
- * @brief  °´×ÜÏß·Ö×é£¬ÌáÈ¡µç»úÖ¸Áî£¨ÎïÀíID 1-6¶ÔÓ¦Âß¼­µç»ú£©
- * @param  hcan: CAN×ÜÏß¾ä±ú£¨&hcan1 / &hcan2£©
- * @param  cmd_buf: Êä³ö»º³åÇø£¨³¤¶È6£¬¶ÔÓ¦ÎïÀíID 1-6µÄÖ¸Áî£©
+ * @brief  æŒ‰æ€»çº¿åˆ†ç»„ï¼Œæå–ç”µæœºæŒ‡ä»¤ï¼ˆç‰©ç†ID 1-6å¯¹åº”é€»è¾‘ç”µæœºï¼‰
+ * @param  hcan: CANæ€»çº¿å¥æŸ„ï¼ˆ&hcan1 / &hcan2ï¼‰
+ * @param  cmd_buf: è¾“å‡ºç¼“å†²åŒºï¼ˆé•¿åº¦6ï¼Œå¯¹åº”ç‰©ç†ID 1-6çš„æŒ‡ä»¤ï¼‰
  */
 static void Motor3508_GetCmdByCAN(CAN_HandleTypeDef* hcan, int16_t cmd_buf[6]) {
-    memset(cmd_buf, 0, sizeof(int16_t) * 6);  // ³õÊ¼»¯0
+    memset(cmd_buf, 0, sizeof(int16_t) * 6);  // åˆå§‹åŒ–0
     
-    // ±éÀúËùÓĞÂß¼­µç»ú£¬°´×ÜÏßÉ¸Ñ¡²¢Ìî³äµ½ÎïÀíID¶ÔÓ¦µÄÎ»ÖÃ
+    // éå†æ‰€æœ‰é€»è¾‘ç”µæœºï¼ŒæŒ‰æ€»çº¿ç­›é€‰å¹¶å¡«å……åˆ°ç‰©ç†IDå¯¹åº”çš„ä½ç½®
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
         if (motor_id_map[i].can_handle == hcan) {
-            uint8_t physical_id = motor_id_map[i].physical_id;  // ÎïÀíID 1-6
+            uint8_t physical_id = motor_id_map[i].physical_id;  // ç‰©ç†ID 1-6
             if (physical_id >= 1 && physical_id <= 6) {
-                // ÎïÀíID 1¡úË÷Òı0£¬ÎïÀíID 6¡úË÷Òı5
+                // ç‰©ç†ID 1â†’ç´¢å¼•0ï¼Œç‰©ç†ID 6â†’ç´¢å¼•5
                 cmd_buf[physical_id - 1] = motor3508_group.motors[i].output;
             }
         }
@@ -88,16 +88,16 @@ static void Motor3508_GetCmdByCAN(CAN_HandleTypeDef* hcan, int16_t cmd_buf[6]) {
 }
 
 /**
- * @brief  °´C620Ğ­Òé·¢ËÍËùÓĞµç»úÖ¸Áî£¨CAN1+CAN2£©
- * @note   Ã¿¸ö×ÜÏß·ÖÁ½Ö¡£º0x200£¨ÎïÀí1-4£©¡¢0x1FF£¨ÎïÀí5-8£©
+ * @brief  æŒ‰C620åè®®å‘é€æ‰€æœ‰ç”µæœºæŒ‡ä»¤ï¼ˆCAN1+CAN2ï¼‰
+ * @note   æ¯ä¸ªæ€»çº¿åˆ†ä¸¤å¸§ï¼š0x200ï¼ˆç‰©ç†1-4ï¼‰ã€0x1FFï¼ˆç‰©ç†5-8ï¼‰
  */
 void Motor3508_Send_All_Cmd(void) {
-    // ¶¨ÒåÁ½¸ö×ÜÏßµÄ¿ØÖÆID£¨´ÓÓ³Éä±í»ñÈ¡£©
+    // å®šä¹‰ä¸¤ä¸ªæ€»çº¿çš„æ§åˆ¶IDï¼ˆä»æ˜ å°„è¡¨è·å–ï¼‰
     const CAN_Ctrl_ID_Map* can1_ctrl = &can_ctrl_id_map[0];
     const CAN_Ctrl_ID_Map* can2_ctrl = &can_ctrl_id_map[1];
     
-    // ------------------- ´¦ÀíCAN1×ÜÏß -------------------
-    int16_t can1_cmd[6] = {0};  // CAN1ÎïÀíID 1-6µÄÖ¸Áî
+    // ------------------- å¤„ç†CAN1æ€»çº¿ -------------------
+    int16_t can1_cmd[6] = {0};  // CAN1ç‰©ç†ID 1-6çš„æŒ‡ä»¤
     Motor3508_GetCmdByCAN(&hcan1, can1_cmd);
     
     CAN_TxHeaderTypeDef tx_header = {0};
@@ -105,102 +105,102 @@ void Motor3508_Send_All_Cmd(void) {
     uint32_t tx_mailbox;
     HAL_StatusTypeDef status;
     
-    // ¢Ù CAN1µÚÒ»Ö¡£ºID=0x200£¬ÎïÀíID 1-4£¨¶ÔÓ¦can1_cmd[0]-[3]£©
+    // â‘  CAN1ç¬¬ä¸€å¸§ï¼šID=0x200ï¼Œç‰©ç†ID 1-4ï¼ˆå¯¹åº”can1_cmd[0]-[3]ï¼‰
     tx_header.StdId = can1_ctrl->ctrl_id1;  // 0x200
     tx_header.IDE = CAN_ID_STD;
     tx_header.RTR = CAN_RTR_DATA;
-    tx_header.DLC = 8;  // ¹Ì¶¨8×Ö½Ú
+    tx_header.DLC = 8;  // å›ºå®š8å­—èŠ‚
     tx_header.TransmitGlobalTime = DISABLE;
     
-    // ´ò°üÎïÀí1-4µÄÖ¸Áî£¨¸ß×Ö½ÚÔÚÇ°£¬µÍ×Ö½ÚÔÚºó£©
-    tx_data[0] = (can1_cmd[0] >> 8) & 0xFF;  // ÎïÀí1£¨Âß¼­1£©
+    // æ‰“åŒ…ç‰©ç†1-4çš„æŒ‡ä»¤ï¼ˆé«˜å­—èŠ‚åœ¨å‰ï¼Œä½å­—èŠ‚åœ¨åï¼‰
+    tx_data[0] = (can1_cmd[0] >> 8) & 0xFF;  // ç‰©ç†1ï¼ˆé€»è¾‘1ï¼‰
     tx_data[1] = can1_cmd[0] & 0xFF;
-    tx_data[2] = (can1_cmd[1] >> 8) & 0xFF;  // ÎïÀí2£¨Âß¼­2£©
+    tx_data[2] = (can1_cmd[1] >> 8) & 0xFF;  // ç‰©ç†2ï¼ˆé€»è¾‘2ï¼‰
     tx_data[3] = can1_cmd[1] & 0xFF;
-    tx_data[4] = (can1_cmd[2] >> 8) & 0xFF;  // ÎïÀí3£¨Âß¼­3£©
+    tx_data[4] = (can1_cmd[2] >> 8) & 0xFF;  // ç‰©ç†3ï¼ˆé€»è¾‘3ï¼‰
     tx_data[5] = can1_cmd[2] & 0xFF;
-    tx_data[6] = (can1_cmd[3] >> 8) & 0xFF;  // ÎïÀí4£¨Âß¼­4£©
+    tx_data[6] = (can1_cmd[3] >> 8) & 0xFF;  // ç‰©ç†4ï¼ˆé€»è¾‘4ï¼‰
     tx_data[7] = can1_cmd[3] & 0xFF;
     
-    // ·¢ËÍµÚÒ»Ö¡£¨´øÖØÊÔ»úÖÆ£¬Ìá¸ß¿É¿¿ĞÔ£©
+    // å‘é€ç¬¬ä¸€å¸§ï¼ˆå¸¦é‡è¯•æœºåˆ¶ï¼Œæé«˜å¯é æ€§ï¼‰
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan1, &tx_header, tx_data, &tx_mailbox);
         if (status != HAL_OK) {
-//            printf("CAN1 0x200·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN1 0x200å‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN1ÓÊÏäÃ¦£¬Ìø¹ıµÚÒ»Ö¡\r\n");
+//        printf("CAN1é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬ä¸€å¸§\r\n");
     }
     
-    // ¢Ú CAN1µÚ¶şÖ¡£ºID=0x1FF£¬ÎïÀíID 5-6£¨¶ÔÓ¦can1_cmd[4]-[5]£©
+    // â‘¡ CAN1ç¬¬äºŒå¸§ï¼šID=0x1FFï¼Œç‰©ç†ID 5-6ï¼ˆå¯¹åº”can1_cmd[4]-[5]ï¼‰
     tx_header.StdId = can1_ctrl->ctrl_id2;  // 0x1FF
-    memset(tx_data, 0, 8);  // ¿ÕÏĞÍ¨µÀÌî0
+    memset(tx_data, 0, 8);  // ç©ºé—²é€šé“å¡«0
     
-    // ´ò°üÎïÀí5-6µÄÖ¸Áî
-    tx_data[0] = (can1_cmd[4] >> 8) & 0xFF;  // ÎïÀí5£¨Âß¼­5£©
+    // æ‰“åŒ…ç‰©ç†5-6çš„æŒ‡ä»¤
+    tx_data[0] = (can1_cmd[4] >> 8) & 0xFF;  // ç‰©ç†5ï¼ˆé€»è¾‘5ï¼‰
     tx_data[1] = can1_cmd[4] & 0xFF;
-    tx_data[2] = (can1_cmd[5] >> 8) & 0xFF;  // ÎïÀí6£¨Âß¼­6£©
+    tx_data[2] = (can1_cmd[5] >> 8) & 0xFF;  // ç‰©ç†6ï¼ˆé€»è¾‘6ï¼‰
     tx_data[3] = can1_cmd[5] & 0xFF;
-	tx_data[4] = (0>> 8) & 0xFF;  // ÎïÀí5£¨Âß¼­5£©
+	tx_data[4] = (0>> 8) & 0xFF;  // ç‰©ç†5ï¼ˆé€»è¾‘5ï¼‰
     tx_data[5] = 0 & 0xFF;
-    tx_data[6] = (0 >> 8) & 0xFF;  // ÎïÀí6£¨Âß¼­6£©
+    tx_data[6] = (0 >> 8) & 0xFF;  // ç‰©ç†6ï¼ˆé€»è¾‘6ï¼‰
     tx_data[7] = 0 & 0xFF;	
 	
 	
 	
     
-    // ·¢ËÍµÚ¶şÖ¡
+    // å‘é€ç¬¬äºŒå¸§
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan1, &tx_header, tx_data, &tx_mailbox);
 		osDelay(2);
         if (status != HAL_OK) {
-//            printf("CAN1 0x1FF·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN1 0x1FFå‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN1ÓÊÏäÃ¦£¬Ìø¹ıµÚ¶şÖ¡\r\n");
+//        printf("CAN1é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬äºŒå¸§\r\n");
     }
     
-    // ------------------- ´¦ÀíCAN2×ÜÏß£¨Âß¼­ÍêÈ«ÏàÍ¬£© -------------------
-    int16_t can2_cmd[6] = {0};  // CAN2ÎïÀíID 1-6µÄÖ¸Áî£¨Ó³ÉäÂß¼­7-12£©
+    // ------------------- å¤„ç†CAN2æ€»çº¿ï¼ˆé€»è¾‘å®Œå…¨ç›¸åŒï¼‰ -------------------
+    int16_t can2_cmd[6] = {0};  // CAN2ç‰©ç†ID 1-6çš„æŒ‡ä»¤ï¼ˆæ˜ å°„é€»è¾‘7-12ï¼‰
     Motor3508_GetCmdByCAN(&hcan2, can2_cmd);
     
-    // ¢Ù CAN2µÚÒ»Ö¡£ºID=0x200£¬ÎïÀíID 1-4£¨¶ÔÓ¦Âß¼­7¡¢8¡¢9¡¢10£©
-    tx_header.StdId = can2_ctrl->ctrl_id1;  // 0x200£¨CAN2¶ÀÁ¢Ê¹ÓÃ£©
-    tx_data[0] = (can2_cmd[0] >> 8) & 0xFF;  // ÎïÀí1£¨Âß¼­7£©
+    // â‘  CAN2ç¬¬ä¸€å¸§ï¼šID=0x200ï¼Œç‰©ç†ID 1-4ï¼ˆå¯¹åº”é€»è¾‘7ã€8ã€9ã€10ï¼‰
+    tx_header.StdId = can2_ctrl->ctrl_id1;  // 0x200ï¼ˆCAN2ç‹¬ç«‹ä½¿ç”¨ï¼‰
+    tx_data[0] = (can2_cmd[0] >> 8) & 0xFF;  // ç‰©ç†1ï¼ˆé€»è¾‘7ï¼‰
     tx_data[1] = can2_cmd[0] & 0xFF;
-    tx_data[2] = (can2_cmd[1] >> 8) & 0xFF;  // ÎïÀí2£¨Âß¼­8£©
+    tx_data[2] = (can2_cmd[1] >> 8) & 0xFF;  // ç‰©ç†2ï¼ˆé€»è¾‘8ï¼‰
     tx_data[3] = can2_cmd[1] & 0xFF;
-    tx_data[4] = (can2_cmd[2] >> 8) & 0xFF;  // ÎïÀí3£¨Âß¼­9£©
+    tx_data[4] = (can2_cmd[2] >> 8) & 0xFF;  // ç‰©ç†3ï¼ˆé€»è¾‘9ï¼‰
     tx_data[5] = can2_cmd[2] & 0xFF;
-    tx_data[6] = (can2_cmd[3] >> 8) & 0xFF;  // ÎïÀí4£¨Âß¼­10£©
+    tx_data[6] = (can2_cmd[3] >> 8) & 0xFF;  // ç‰©ç†4ï¼ˆé€»è¾‘10ï¼‰
     tx_data[7] = can2_cmd[3] & 0xFF;
     
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan2, &tx_header, tx_data, &tx_mailbox);
         if (status != HAL_OK) {
-//            printf("CAN2 0x200·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN2 0x200å‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN2ÓÊÏäÃ¦£¬Ìø¹ıµÚÒ»Ö¡\r\n");
+//        printf("CAN2é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬ä¸€å¸§\r\n");
     }
     
-    // ¢Ú CAN2µÚ¶şÖ¡£ºID=0x1FF£¬ÎïÀíID 5-6£¨¶ÔÓ¦Âß¼­11¡¢12£©
-    tx_header.StdId = can2_ctrl->ctrl_id2;  // 0x1FF£¨CAN2¶ÀÁ¢Ê¹ÓÃ£©
+    // â‘¡ CAN2ç¬¬äºŒå¸§ï¼šID=0x1FFï¼Œç‰©ç†ID 5-6ï¼ˆå¯¹åº”é€»è¾‘11ã€12ï¼‰
+    tx_header.StdId = can2_ctrl->ctrl_id2;  // 0x1FFï¼ˆCAN2ç‹¬ç«‹ä½¿ç”¨ï¼‰
     memset(tx_data, 0, 8);
     
-    tx_data[0] = (can2_cmd[4] >> 8) & 0xFF;  // ÎïÀí5£¨Âß¼­11£©
+    tx_data[0] = (can2_cmd[4] >> 8) & 0xFF;  // ç‰©ç†5ï¼ˆé€»è¾‘11ï¼‰
     tx_data[1] = can2_cmd[4] & 0xFF;
-    tx_data[2] = (can2_cmd[5] >> 8) & 0xFF;  // ÎïÀí6£¨Âß¼­12£©
+    tx_data[2] = (can2_cmd[5] >> 8) & 0xFF;  // ç‰©ç†6ï¼ˆé€»è¾‘12ï¼‰
     tx_data[3] = can2_cmd[5] & 0xFF;
     
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan2, &tx_header, tx_data, &tx_mailbox);
 		osDelay(2);
         if (status != HAL_OK) {
-//            printf("CAN2 0x1FF·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN2 0x1FFå‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN2ÓÊÏäÃ¦£¬Ìø¹ıµÚ¶şÖ¡\r\n");
+//        printf("CAN2é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬äºŒå¸§\r\n");
     }
 }
 
@@ -213,31 +213,31 @@ void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint
     tx_msg.StdId = 0x280; 
     tx_msg.IDE = CAN_ID_STD;
     tx_msg.RTR = CAN_RTR_DATA;
-    tx_msg.DLC = 8;  // ¹Ì¶¨8×Ö½Ú
+    tx_msg.DLC = 8;  // å›ºå®š8å­—èŠ‚
     tx_msg.TransmitGlobalTime = DISABLE;
     
-    // ¸ù¾İĞ­Òé¶¨ÒåÌî³äÊı¾İÓò
-    tx_data[0] = 0xA4;          // ÃüÁî×Ö½Ú (¹Ì¶¨Öµ)
-    tx_data[1] = 0x00;          // NULL (¹Ì¶¨Ìî³ä0x00)
+    // æ ¹æ®åè®®å®šä¹‰å¡«å……æ•°æ®åŸŸ
+    tx_data[0] = 0xA4;          // å‘½ä»¤å­—èŠ‚ (å›ºå®šå€¼)
+    tx_data[1] = 0x00;          // NULL (å›ºå®šå¡«å……0x00)
     
-    // ×î´óËÙ¶È·Ö¸ßµÍ×Ö½Ú£¨Ğ¡¶ËĞò£©
-    tx_data[2] = (uint8_t)(maxSpeed);      // ËÙ¶ÈµÍ×Ö½Ú
-    tx_data[3] = (uint8_t)(maxSpeed >> 8); // ËÙ¶È¸ß×Ö½Ú
+    // æœ€å¤§é€Ÿåº¦åˆ†é«˜ä½å­—èŠ‚ï¼ˆå°ç«¯åºï¼‰
+    tx_data[2] = (uint8_t)(maxSpeed);      // é€Ÿåº¦ä½å­—èŠ‚
+    tx_data[3] = (uint8_t)(maxSpeed >> 8); // é€Ÿåº¦é«˜å­—èŠ‚
     
-    // Î»ÖÃ¿ØÖÆ·ÖËÄ¸ö×Ö½Ú£¨Ğ¡¶ËĞò£©
-    tx_data[4] = (uint8_t)(angleControl);      // Î»ÖÃ×îµÍ×Ö½Ú
+    // ä½ç½®æ§åˆ¶åˆ†å››ä¸ªå­—èŠ‚ï¼ˆå°ç«¯åºï¼‰
+    tx_data[4] = (uint8_t)(angleControl);      // ä½ç½®æœ€ä½å­—èŠ‚
     tx_data[5] = (uint8_t)(angleControl >> 8);
     tx_data[6] = (uint8_t)(angleControl >> 16);
-    tx_data[7] = (uint8_t)(angleControl >> 24); // Î»ÖÃ×î¸ß×Ö½Ú
+    tx_data[7] = (uint8_t)(angleControl >> 24); // ä½ç½®æœ€é«˜å­—èŠ‚
     
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan2, &tx_msg, tx_data, &tx_mailbox);
         if (status != HAL_OK) {
-//            printf("CAN2 0x200·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN2 0x200å‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN2ÓÊÏäÃ¦£¬Ìø¹ıµÚÒ»Ö¡\r\n");
-    }  // Ö´ĞĞ·¢ËÍ
+//        printf("CAN2é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬ä¸€å¸§\r\n");
+    }  // æ‰§è¡Œå‘é€
 }
 void CAN2_Send_SpeedControlCmd(int32_t speedControl)
 {
@@ -248,7 +248,7 @@ void CAN2_Send_SpeedControlCmd(int32_t speedControl)
     tx_msg.StdId = 0x280; 
     tx_msg.IDE = CAN_ID_STD;
     tx_msg.RTR = CAN_RTR_DATA;
-    tx_msg.DLC = 8;  // ¹Ì¶¨8×Ö½Ú
+    tx_msg.DLC = 8;  // å›ºå®š8å­—èŠ‚
     tx_msg.TransmitGlobalTime = DISABLE;
 	
     tx_data[0] = 0xA2;
@@ -262,9 +262,9 @@ void CAN2_Send_SpeedControlCmd(int32_t speedControl)
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan2, &tx_msg, tx_data, &tx_mailbox);
         if (status != HAL_OK) {
-//            printf("CAN2 0x200·¢ËÍÊ§°Ü: %d\r\n", status);
+//            printf("CAN2 0x200å‘é€å¤±è´¥: %d\r\n", status);
         }
     } else {
-//        printf("CAN2ÓÊÏäÃ¦£¬Ìø¹ıµÚÒ»Ö¡\r\n");
-    }  // Ö´ĞĞ·¢ËÍ
+//        printf("CAN2é‚®ç®±å¿™ï¼Œè·³è¿‡ç¬¬ä¸€å¸§\r\n");
+    }  // æ‰§è¡Œå‘é€
 }

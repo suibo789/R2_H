@@ -26,7 +26,7 @@
 /* USER CODE END 0 */
 
 CAN_HandleTypeDef hcan1;
-CAN_HandleTypeDef hcan2;  // Ìí¼ÓCAN2¾ä±ú¶¨Òå
+CAN_HandleTypeDef hcan2;  // æ·»åŠ CAN2å¥æŸ„å®šä¹‰
 
 /* CAN1 init function */
 void MX_CAN1_Init(void)
@@ -59,17 +59,17 @@ void MX_CAN1_Init(void)
   /* USER CODE BEGIN CAN1_Init 2 */
 CAN_FilterTypeDef sFilterConfig;
 
-// ÅäÖÃ¹ıÂËÆ÷£º½ÓÊÕËùÓĞ±ê×¼ID£¨Óë±ê×¼¿âÂß¼­Ò»ÖÂ£©
-sFilterConfig.FilterBank = 0;                     // ¹ıÂËÆ÷×é0£¨µ¥CAN¿É´Ó0¿ªÊ¼£©
-sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK; // ÑÚÂëÄ£Ê½
-sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;// 32Î»¹ıÂËÆ÷
-sFilterConfig.FilterIdHigh = 0x0000;              // ¹ıÂËÆ÷ID¸ß8Î»£¨ÎŞÌØ¶¨IDÏŞÖÆ£©
-sFilterConfig.FilterIdLow = 0x0000;               // ¹ıÂËÆ÷IDµÍ8Î»
-sFilterConfig.FilterMaskIdHigh = 0x0000;          // ÑÚÂë¸ß8Î»£¨È«0±íÊ¾²»ÏŞÖÆ£©
-sFilterConfig.FilterMaskIdLow = 0x0000;           // ÑÚÂëµÍ8Î»
-sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;// Æ¥ÅäÏûÏ¢·ÅÈëFIFO0
-sFilterConfig.FilterActivation = ENABLE;          // Ê¹ÄÜ¹ıÂËÆ÷
-sFilterConfig.SlaveStartFilterBank = 14;          // ´ÓCAN¹ıÂËÆ÷ÆğÊ¼×é£¨µ¥CANºöÂÔ£©
+// é…ç½®è¿‡æ»¤å™¨ï¼šæ¥æ”¶æ‰€æœ‰æ ‡å‡†IDï¼ˆä¸æ ‡å‡†åº“é€»è¾‘ä¸€è‡´ï¼‰
+sFilterConfig.FilterBank = 0;                     // è¿‡æ»¤å™¨ç»„0ï¼ˆå•CANå¯ä»0å¼€å§‹ï¼‰
+sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK; // æ©ç æ¨¡å¼
+sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;// 32ä½è¿‡æ»¤å™¨
+sFilterConfig.FilterIdHigh = 0x0000;              // è¿‡æ»¤å™¨IDé«˜8ä½ï¼ˆæ— ç‰¹å®šIDé™åˆ¶ï¼‰
+sFilterConfig.FilterIdLow = 0x0000;               // è¿‡æ»¤å™¨IDä½8ä½
+sFilterConfig.FilterMaskIdHigh = 0x0000;          // æ©ç é«˜8ä½ï¼ˆå…¨0è¡¨ç¤ºä¸é™åˆ¶ï¼‰
+sFilterConfig.FilterMaskIdLow = 0x0000;           // æ©ç ä½8ä½
+sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;// åŒ¹é…æ¶ˆæ¯æ”¾å…¥FIFO0
+sFilterConfig.FilterActivation = ENABLE;          // ä½¿èƒ½è¿‡æ»¤å™¨
+sFilterConfig.SlaveStartFilterBank = 14;          // ä»CANè¿‡æ»¤å™¨èµ·å§‹ç»„ï¼ˆå•CANå¿½ç•¥ï¼‰
 
 //if (HAL_CAN_ConfigFilter(&hcan1, &sFilterConfig) != HAL_OK)
 //{
@@ -120,8 +120,8 @@ void MX_CAN2_Init(void)
   /* USER CODE BEGIN CAN2_Init 2 */
   CAN_FilterTypeDef sFilterConfig;
 
-  // ÅäÖÃCAN2¹ıÂËÆ÷
-  sFilterConfig.FilterBank = 14;                    // CAN2Ê¹ÓÃ¹ıÂËÆ÷×é14-27
+  // é…ç½®CAN2è¿‡æ»¤å™¨
+  sFilterConfig.FilterBank = 14;                    // CAN2ä½¿ç”¨è¿‡æ»¤å™¨ç»„14-27
   sFilterConfig.FilterMode = CAN_FILTERMODE_IDMASK;
   sFilterConfig.FilterScale = CAN_FILTERSCALE_32BIT;
   sFilterConfig.FilterIdHigh = 0x0000;
@@ -130,7 +130,7 @@ void MX_CAN2_Init(void)
   sFilterConfig.FilterMaskIdLow = 0x0000;
   sFilterConfig.FilterFIFOAssignment = CAN_RX_FIFO0;
   sFilterConfig.FilterActivation = ENABLE;
-  sFilterConfig.SlaveStartFilterBank = 14;          // CAN2´Ó14¿ªÊ¼
+  sFilterConfig.SlaveStartFilterBank = 14;          // CAN2ä»14å¼€å§‹
 
 //  if (HAL_CAN_ConfigFilter(&hcan2, &sFilterConfig) != HAL_OK)
 //  {
@@ -158,7 +158,7 @@ void HAL_CAN_MspInit(CAN_HandleTypeDef* canHandle)
   
   if(canHandle->Instance==CAN1)
   {
-    /* CAN1Ê±ÖÓÊ¹ÄÜ */
+    /* CAN1æ—¶é’Ÿä½¿èƒ½ */
     __HAL_RCC_CAN1_CLK_ENABLE();
 	__HAL_RCC_CAN2_CLK_ENABLE();  // keep CAN2 clock on (CAN1 shares filters)
     __HAL_RCC_GPIOA_CLK_ENABLE();
@@ -173,13 +173,13 @@ void HAL_CAN_MspInit(CAN_HandleTypeDef* canHandle)
     GPIO_InitStruct.Alternate = GPIO_AF9_CAN1;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-    /* CAN1ÖĞ¶Ï³õÊ¼»¯ */
+    /* CAN1ä¸­æ–­åˆå§‹åŒ– */
     HAL_NVIC_SetPriority(CAN1_RX0_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(CAN1_RX0_IRQn);
   }
-  else if(canHandle->Instance==CAN2)  // Ìí¼ÓCAN2µÄMSP³õÊ¼»¯
+  else if(canHandle->Instance==CAN2)  // æ·»åŠ CAN2çš„MSPåˆå§‹åŒ–
   {
-    /* CAN2Ê±ÖÓÊ¹ÄÜ - ×¢Òâ£ºCAN2ÓëCAN1¹²ÏíÊ±ÖÓ */
+    /* CAN2æ—¶é’Ÿä½¿èƒ½ - æ³¨æ„ï¼šCAN2ä¸CAN1å…±äº«æ—¶é’Ÿ */
     __HAL_RCC_CAN1_CLK_ENABLE();  // CAN2 shares CAN1 clock tree
     __HAL_RCC_CAN2_CLK_ENABLE();  // enable CAN2 peripheral clock
 
@@ -195,7 +195,7 @@ void HAL_CAN_MspInit(CAN_HandleTypeDef* canHandle)
     GPIO_InitStruct.Alternate = GPIO_AF9_CAN2;
     HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-    /* CAN2ÖĞ¶Ï³õÊ¼»¯ */
+    /* CAN2ä¸­æ–­åˆå§‹åŒ– */
     HAL_NVIC_SetPriority(CAN2_RX0_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(CAN2_RX0_IRQn);
   }
@@ -226,9 +226,9 @@ void HAL_CAN_MspDeInit(CAN_HandleTypeDef* canHandle)
   /* USER CODE BEGIN CAN1_MspDeInit 1 */
 
   /* USER CODE END CAN1_MspDeInit 1 */
-  }else if(canHandle->Instance==CAN2)  // Ìí¼ÓCAN2µÄMSPÈ¥³õÊ¼»¯
+  }else if(canHandle->Instance==CAN2)  // æ·»åŠ CAN2çš„MSPå»åˆå§‹åŒ–
 	{
-		/* ÍâÉèÊ±ÖÓ½ûÓÃ */
+		/* å¤–è®¾æ—¶é’Ÿç¦ç”¨ */
 		__HAL_RCC_CAN1_CLK_DISABLE();
 
 		/**CAN2 GPIO Configuration
@@ -237,21 +237,21 @@ void HAL_CAN_MspDeInit(CAN_HandleTypeDef* canHandle)
 		*/
 		HAL_GPIO_DeInit(GPIOB, GPIO_PIN_12|GPIO_PIN_13);
 
-		/* CAN2ÖĞ¶Ï½ûÓÃ */
+		/* CAN2ä¸­æ–­ç¦ç”¨ */
 		HAL_NVIC_DisableIRQ(CAN2_RX0_IRQn);
 	}
 }
 
 /* USER CODE BEGIN 1 */
-//²âÊÔº¯Êı
-// ÏêÏ¸µÄCAN×´Ì¬¼ì²éº¯Êı
+//æµ‹è¯•å‡½æ•°
+// è¯¦ç»†çš„CANçŠ¶æ€æ£€æŸ¥å‡½æ•°
 void Simple_CAN_Check(void) {
-    printf("CAN1×´Ì¬: %d, ´íÎó: 0x%X, ¿ÕÏĞÓÊÏä: %d\n", 
+    printf("CAN1çŠ¶æ€: %d, é”™è¯¯: 0x%X, ç©ºé—²é‚®ç®±: %d\n", 
            HAL_CAN_GetState(&hcan1),
            HAL_CAN_GetError(&hcan1),
            HAL_CAN_GetTxMailboxesFreeLevel(&hcan1));
     
-    printf("CAN2×´Ì¬: %d, ´íÎó: 0x%X, ¿ÕÏĞÓÊÏä: %d\n", 
+    printf("CAN2çŠ¶æ€: %d, é”™è¯¯: 0x%X, ç©ºé—²é‚®ç®±: %d\n", 
            HAL_CAN_GetState(&hcan2),
            HAL_CAN_GetError(&hcan2),
            HAL_CAN_GetTxMailboxesFreeLevel(&hcan2));

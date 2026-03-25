@@ -18,7 +18,7 @@
   
   
   
-  //»Æ¼ÑÑô
+  //é»„ä½³é˜³
   
   
   
@@ -39,7 +39,7 @@
 #include "can.h"
 #include "string.h"
 #include "usart.h"
-#include "W5500_USER.h"  // Ìí¼ÓW5500Í·ÎÄ¼þ
+#include "W5500_USER.h"  // æ·»åŠ W5500å¤´æ–‡ä»¶
 
 /* USER CODE END Includes */
 
@@ -49,10 +49,13 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define MOTOR6_CH1_DEADBAND       20        // ·½¿éÄ£Ê½CH1ËÀÇø
-#define MOTOR6_CUBE_ANGLE_STEP    62        // Ã¿ÖÜÆÚ½Ç¶ÈÔöÁ¿
-#define MOTOR7_WEAPON_CH1_DEADBAND 20       // ÎäÆ÷Ä£Ê½CH1ËÀÇø
-#define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7ÎäÆ÷Ä£Ê½Ã¿ÖÜÆÚ½Ç¶ÈÔöÁ¿
+#define MOTOR6_CH1_DEADBAND       20        // æ–¹å—æ¨¡å¼CH1æ­»åŒº
+#define MOTOR6_CUBE_ANGLE_STEP    62        // æ¯å‘¨æœŸè§’åº¦å¢žé‡
+#define MOTOR7_WEAPON_CH1_DEADBAND 20       // æ­¦å™¨æ¨¡å¼CH1æ­»åŒº
+#define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7æ­¦å™¨æ¨¡å¼æ¯å‘¨æœŸè§’åº¦å¢žé‡
+#define CONTROL_TASK_PERIOD_MS     10U
+#define COMM_TASK_PERIOD_MS        10U
+#define MONITOR_TASK_PERIOD_MS     100U
 
 /* USER CODE END PD */
 
@@ -78,36 +81,36 @@ volatile uint32_t target_angleID11 = 0;
 volatile uint32_t target_angleID12 = 0;
 
 typedef enum {
-    MODE_WEAPON = 3,  // ¼ÐÈ¡ÎäÆ÷Ä£Ê½
-    MODE_LIFT_CONTROL = 1,   // Éý½µÄ£Ê½
-	MODE_CUBE =2			//¼ÐÈ¡·½¿éÄ£Ê½
+    MODE_WEAPON = 3,  // å¤¹å–æ­¦å™¨æ¨¡å¼
+    MODE_LIFT_CONTROL = 1,   // å‡é™æ¨¡å¼
+	MODE_CUBE =2			//å¤¹å–æ–¹å—æ¨¡å¼
 } SystemMode;
-SystemMode MODE = MODE_LIFT_CONTROL;//³õÊ¼»¯ÎªÉý½µÄ£Ê½
+SystemMode MODE = MODE_LIFT_CONTROL;//åˆå§‹åŒ–ä¸ºå‡é™æ¨¡å¼
 
 /* USER CODE END Variables */
 
 /* Definitions for MotorControlTask */
 osThreadId_t ModeChangeTaskHandle;
 const osThreadAttr_t ModeChangeTask_attributes = {
-  .name = "ModeChangeTask",
+  .name = "CommTask",
   .stack_size = 1024 * 4,
-  .priority = (osPriority_t) osPriorityHigh,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 
 /* Definitions for SystemMonitorTask */
 osThreadId_t MotorControlTaskHandle;
 const osThreadAttr_t MotorControlTask_attributes = {
-  .name = "MotorControlTask",
+  .name = "ControlTask",
   .stack_size = 512 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityHigh,
 };
 
 /* Definitions for YourNewTask */
 osThreadId_t SystemMonitorTaskHandle;
 const osThreadAttr_t SystemMonitorTask_attributes = {
-  .name = "SystemMonitorTask",           // ÈÎÎñÃû³Æ
-  .stack_size = 1024 * 4,          // Õ»´óÐ¡£¨¸ù¾ÝÐèÇóµ÷Õû£©
-  .priority = (osPriority_t) osPriorityNormal,  // ÓÅÏÈ¼¶
+  .name = "MonitorTask",           // ä»»åŠ¡åç§°
+  .stack_size = 1024 * 4,          // æ ˆå¤§å°ï¼ˆæ ¹æ®éœ€æ±‚è°ƒæ•´ï¼‰
+  .priority = (osPriority_t) osPriorityLow,  // ä¼˜å…ˆçº§
 };
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -173,74 +176,33 @@ void MX_FREERTOS_Init(void) {
 /* USER CODE END Header_ModeChangeTaskFunction */
 void ModeChangeTaskFunction(void *argument) {
     for(;;) {
-			//Ä£Ê½ÇÐ»»
-		if(RC_Receive_ch(5) == 1)
-			{
-				MODE = MODE_LIFT_CONTROL;
-			}else if(RC_Receive_ch(5) == 3){
-				MODE = MODE_WEAPON;
-			}else if(RC_Receive_ch(5) == 2){
-				MODE = MODE_CUBE;
-			}
-       
-//        if(ch[4] == 1) {
-			if(1) {
-//				CAN2_Send_SpeedControlCmd(4000);
-////////////////////////////////////////////////////////////////////////////				
-//{				
-//				// ²âÊÔ·¢ËÍCANÏûÏ¢£¨Ê¾Àý£º±ê×¼ID=0x123£¬Êý¾Ý=0x01,0x02£©
-//CAN_TxHeaderTypeDef TxHeader;
-//uint8_t TxData[2] = {0x01, 0x02};
-//uint32_t TxMailbox;
+        // W5500ç›¸å…³åŠŸèƒ½è¿ç§»åˆ°é€šä¿¡ä»»åŠ¡ä¸­
+        W5500_Socket_Set();                                            // W5500ç«¯å£åˆå§‹åŒ–é…ç½®
 
-//TxHeader.StdId = 0x123;        // ±ê×¼ID
-//TxHeader.RTR = CAN_RTR_DATA;   // Êý¾ÝÖ¡
-//TxHeader.IDE = CAN_ID_STD;     // ±ê×¼IDÄ£Ê½
-//TxHeader.DLC = 2;              // Êý¾Ý³¤¶È2×Ö½Ú
-//TxHeader.TransmitGlobalTime = DISABLE;
+        W5500_Interrupt_Process();                                     // W5500ä¸­æ–­å¤„ç†ç¨‹åºæ¡†æž¶
 
-//// ·¢ËÍÏûÏ¢
-//if (HAL_CAN_AddTxMessage(&hcan2, &TxHeader, TxData, &TxMailbox) == HAL_OK)
-//{
-//  printf("CAN2·¢ËÍ³É¹¦£¡\n");
-//}
-//else
-//{
-//  printf("CAN2·¢ËÍÊ§°Ü£¡\n");
-//}
-//				
-//}			
-      printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF:%umm,%u%%\r\n",
-             RC_Receive_ch(0), RC_Receive_ch(1), RC_Receive_ch(2), RC_Receive_ch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf_distance, tinyf_confidence);
-
- 
-		// W5500Ïà¹Ø¹¦ÄÜÁÙÊ±±£Áô
-		 W5500_Socket_Set();											//W5500¶Ë¿Ú³õÊ¼»¯ÅäÖÃ
-
-		 W5500_Interrupt_Process();									//W5500ÖÐ¶Ï´¦Àí³ÌÐò¿ò¼Ü
-
-		 if(W5500_Interrupt)											//´¦ÀíW5500ÖÐ¶Ï
-		 {
-            W5500_Interrupt_Process();                                //W5500ÖÐ¶Ï´¦Àí³ÌÐò¿ò¼Ü
-		 }
-
-		 if((S0_Data & S_RECEIVE) == S_RECEIVE)			            //Èç¹ûSocket0½ÓÊÕµ½Êý¾Ý
-		 {
-		 	S0_Data &= ~S_RECEIVE;
-            Process_Socket_Data(0);                                    //W5500½ÓÊÕ²¢·¢ËÍ½ÓÊÕµ½µÄÊý¾Ý
-		 }
-		 else if(		W5500_Send_Delay_Counter >= 500)		            //¶¨Ê±·¢ËÍ×Ö·û´®
-		 {
-			if(S0_State == (S_INIT|S_CONN))
-		 	{
-		 		S0_Data &= ~S_TRANSMITOK;
-                memcpy(Tx_Buffer, "\r\nÄãºÃ,ÓÅÐÅµç×Ó!!!\r\n", 24);
-                Write_SOCK_Data_Buffer(0, Tx_Buffer, 24);            //Ö¸¶¨Socket(0~7)·¢ËÍÊý¾Ý´¦Àí,¶Ë¿Ú0·¢ËÍ23×Ö½ÚÊý¾Ý
-		 	}
-		 	W5500_Send_Delay_Counter=0;
-	 }
+        if (W5500_Interrupt)                                           // å¤„ç†W5500ä¸­æ–­
+        {
+            W5500_Interrupt_Process();                                 // W5500ä¸­æ–­å¤„ç†ç¨‹åºæ¡†æž¶
         }
-			osDelay(10); 
+
+        if ((S0_Data & S_RECEIVE) == S_RECEIVE)                        // å¦‚æžœSocket0æŽ¥æ”¶åˆ°æ•°æ®
+        {
+            S0_Data &= ~S_RECEIVE;
+            Process_Socket_Data(0);                                    // W5500æŽ¥æ”¶å¹¶å‘é€æŽ¥æ”¶åˆ°çš„æ•°æ®
+        }
+        else if (W5500_Send_Delay_Counter >= 500)                      // å®šæ—¶å‘é€å­—ç¬¦ä¸²
+        {
+            if (S0_State == (S_INIT | S_CONN))
+            {
+                S0_Data &= ~S_TRANSMITOK;
+                memcpy(Tx_Buffer, "\r\nä½ å¥½,ä¼˜ä¿¡ç”µå­!!!\r\n", 24);
+                Write_SOCK_Data_Buffer(0, Tx_Buffer, 24);              // æŒ‡å®šSocket(0~7)å‘é€æ•°æ®å¤„ç†
+            }
+            W5500_Send_Delay_Counter = 0;
+        }
+
+        osDelay(COMM_TASK_PERIOD_MS);
     }
 }
 /* USER CODE BEGIN MotorControlTaskFunction */
@@ -251,100 +213,207 @@ void ModeChangeTaskFunction(void *argument) {
   */
 /* USER CODE END Header_MotorControlTaskFunction */
 void MotorControlTaskFunction(void *argument) {
-	
-    // ³õÊ¼»¯¶¨Ê±Ïà¹Ø±äÁ¿
+    // 1. åº•ç›˜ç‰©ç†å‚æ•°ï¼ˆæ ¹æ®å®žé™…æœºæ¢°ç»“æž„å¡«å†™ï¼Œå•ä½ï¼šmï¼‰
+  #define WHEEL_RADIUS   0.076f   // è½®å­åŠå¾„
+  #define WHEEL_ROT_RADIUS        0.347f        //æ—‹è½¬åŠå¾„
+
+  // 2. æŽ§åˆ¶å‚æ•°ï¼ˆè°ƒè¯•ç”¨ï¼Œå•ä½ï¼šè½¬æ¢ç³»æ•°ï¼‰
+  #define MAX_LINEAR_SPEED  3.0f   // æœ€å¤§çº¿é€Ÿåº¦ï¼ˆm/sï¼Œå¦‚å‰è¿›/å¹³ç§»ï¼‰
+  #define MAX_ANGULAR_SPEED 2.0f   // æœ€å¤§æ—‹è½¬è§’é€Ÿåº¦ï¼ˆrad/sï¼‰
+  #define RC_MID            992    // é¥æŽ§å™¨é€šé“ä¸­ç‚¹å€¼
+
+  // 3. ç”µæœºæ–¹å‘ä¿®æ­£ï¼ˆ1:æ­£è½¬ï¼Œ-1:åè½¬ï¼Œæ ¹æ®æŽ¥çº¿è°ƒæ•´ï¼‰
+  const int8_t MOTOR_DIR[4] = {1, 1, -1, -1};  // [å·¦å‰, å³å‰, å·¦åŽ, å³åŽ]
+
+  // 4. é¥æŽ§å™¨é€šé“æ˜ å°„ï¼ˆæ ¹æ®å®žé™…é¥æŽ§å™¨å®šä¹‰ï¼‰
+  #define CH_VX 2   // å‰åŽé€Ÿåº¦é€šé“ï¼ˆch[2]ï¼‰
+  #define CH_VY 0   // å·¦å³å¹³ç§»é€šé“ï¼ˆch[0]ï¼‰
+  #define CH_VW 3   // æ—‹è½¬è§’é€Ÿåº¦é€šé“ï¼ˆch[3]ï¼‰
+
     TickType_t xLastWakeTime;
-    TickType_t xFrequency = pdMS_TO_TICKS(10);  // 10msÖÜÆÚ
+    TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
 
-
-    // ½Ç¶È¿ØÖÆÓÉÒ£¿ØÊäÈëµ÷Õû
-
-    // »ñÈ¡µ±Ç°Ê±¼ä×÷ÎªÆðÊ¼Ê±¼ä
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;
     uint8_t weapon_ref_inited = 0;
+    float vx, vy, vw;                  // åº•ç›˜ä¸‰è‡ªç”±åº¦é€Ÿåº¦ï¼ˆm/s, m/s, rad/sï¼‰
+    float wheel_speed[4];              // å››ä¸ªè½®å­çš„ç›®æ ‡çº¿é€Ÿåº¦ï¼ˆm/sï¼‰
+    int16_t motor_target_speed[4];     // å››ä¸ªç”µæœºçš„ç›®æ ‡è½¬é€Ÿï¼ˆdpsï¼‰
     
     for(;;) {
-		if(MODE == MODE_LIFT_CONTROL)  // Éý½µ¿ØÖÆÄ£Ê½
-		{
-      cube_lift_ref_inited = 0;
-      weapon_ref_inited = 0;
-        //ÉÏÏÂÉìËõÆø¸×µÄÅäÖÃ
-		if(RC_Receive_ch(4) == 1){
-			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-		}else if(RC_Receive_ch(4) == 3){
-			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-		}
-     
+        // æ¨¡å¼åˆ‡æ¢é›†ä¸­åˆ°æŽ§åˆ¶ä»»åŠ¡ä¸­å¤„ç†
+        if (RC_Receive_ch(5) == 1)
+        {
+            MODE = MODE_LIFT_CONTROL;
+        }
+        else if (RC_Receive_ch(5) == 3)
+        {
+            MODE = MODE_WEAPON;
+        }
+        else if (RC_Receive_ch(5) == 2)
+        {
+            MODE = MODE_CUBE;
+        }
 
-	}else if(MODE == MODE_CUBE)		// ·½¿é¿ØÖÆÄ£Ê½
-		{
-      weapon_ref_inited = 0;
-      if(cube_lift_ref_inited == 0){
-        target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
-        cube_lift_ref_inited = 1;
-      }
+        if(MODE == MODE_LIFT_CONTROL)  // å‡é™æŽ§åˆ¶æ¨¡å¼
+        {
+            cube_lift_ref_inited = 0;
+            weapon_ref_inited = 0;
+            //ä¸Šä¸‹ä¼¸ç¼©æ°”ç¼¸çš„é…ç½®
+            if(RC_Receive_ch(4) == 1){
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+            }else if(RC_Receive_ch(4) == 3){
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+            }
+        }
+        else if(MODE == MODE_CUBE)     // æ–¹å—æŽ§åˆ¶æ¨¡å¼
+        {
+            weapon_ref_inited = 0;
+            if(cube_lift_ref_inited == 0){
+                target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
+                cube_lift_ref_inited = 1;
+            }
 
-      int16_t ch1_val = RC_Receive_ch(1);
-      if(ch1_val > MOTOR6_CH1_DEADBAND){
-        target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
-      } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
-        target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
-      }
-        
-        // Á½×éÁ½¸öµÄÍ¬²½µç»úÅäÖÃ
-//        if(ch[7] == 1) {
-//            target_angleID9 += ANGLE_INCREMENT_PER_CYCLE;
-//				target_angleID10 -= ANGLE_INCREMENT_PER_CYCLE;//Á½¸ö¿ØÖÆ¼Ð×¦µÄµç»ú¾µÏñÏà·´¡£
-//        } else if(ch[7] == 3) {
-//            target_angleID9 -= ANGLE_INCREMENT_PER_CYCLE;
-//				target_angleID10 += ANGLE_INCREMENT_PER_CYCLE;//Á½¸ö¿ØÖÆ¼Ð×¦µÄµç»ú¾µÏñÏà·´¡£
-//        }
-//        
-//        if(ch[6] == 1) {
-//            target_angleID11 -= ANGLE_INCREMENT_PER_CYCLE;
-//				target_angleID12 += ANGLE_INCREMENT_PER_CYCLE;//Á½¸ö¿ØÖÆ¼Ð×¦µÄµç»ú¾µÏñÏà·´¡£
-//        } else if(ch[6] == 3) {
-//            target_angleID11 += ANGLE_INCREMENT_PER_CYCLE;
-//				target_angleID12 -= ANGLE_INCREMENT_PER_CYCLE;//Á½¸ö¿ØÖÆ¼Ð×¦µÄµç»ú¾µÏñÏà·´¡£
-//		}
-		
-		//¼Ð½ôÆø¸×µÄÅäÖÃ
-//		if(ch[8] == 3){
-//			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);//PF0
-//		}else if(ch[9] == 3){
-//			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
-//		}
-		
-		
-//		//Ç°ºóÉìËõÆø¸×µÄÅäÖÃ
-//		if(ch[4] == 1){
-//			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-//		}else if(ch[4] == 3){
-//			HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-//		}
-	}else if(MODE == MODE_WEAPON) { // ¼ÐÈ¡ÎäÆ÷Ä£Ê½£ºID7¶àÈ¦Î»ÖÃ»·
-      cube_lift_ref_inited = 0;
-      if(weapon_ref_inited == 0){
-        // ½øÈëÎäÆ÷Ä£Ê½Ê±Ëø¶¨µ±Ç°½Ç¶È£¬±ÜÃâÄ¿±ê½ÇÍ»±ä
-        target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
-        weapon_ref_inited = 1;
-      }
+            {
+                int16_t ch1_val = RC_Receive_ch(1);
+                if(ch1_val > MOTOR6_CH1_DEADBAND){
+                    target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
+                } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
+                    target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
+                }
+            }
+            
+            // ä¸¤ç»„ä¸¤ä¸ªçš„åŒæ­¥ç”µæœºé…ç½®
+//          if(ch[7] == 1) {
+//              target_angleID9 += ANGLE_INCREMENT_PER_CYCLE;
+//              target_angleID10 -= ANGLE_INCREMENT_PER_CYCLE;//ä¸¤ä¸ªæŽ§åˆ¶å¤¹çˆªçš„ç”µæœºé•œåƒç›¸åã€‚
+//          } else if(ch[7] == 3) {
+//              target_angleID9 -= ANGLE_INCREMENT_PER_CYCLE;
+//              target_angleID10 += ANGLE_INCREMENT_PER_CYCLE;//ä¸¤ä¸ªæŽ§åˆ¶å¤¹çˆªçš„ç”µæœºé•œåƒç›¸åã€‚
+//          }
+//          
+//          if(ch[6] == 1) {
+//              target_angleID11 -= ANGLE_INCREMENT_PER_CYCLE;
+//              target_angleID12 += ANGLE_INCREMENT_PER_CYCLE;//ä¸¤ä¸ªæŽ§åˆ¶å¤¹çˆªçš„ç”µæœºé•œåƒç›¸åã€‚
+//          } else if(ch[6] == 3) {
+//              target_angleID11 += ANGLE_INCREMENT_PER_CYCLE;
+//              target_angleID12 -= ANGLE_INCREMENT_PER_CYCLE;//ä¸¤ä¸ªæŽ§åˆ¶å¤¹çˆªçš„ç”µæœºé•œåƒç›¸åã€‚
+//          }
 
-      int16_t ch1_val = RC_Receive_ch(1);
-      if(ch1_val > MOTOR7_WEAPON_CH1_DEADBAND){
-        target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
-      } else if(ch1_val < -MOTOR7_WEAPON_CH1_DEADBAND){
-        target_angleID7 -= MOTOR7_WEAPON_ANGLE_STEP;
-      }
-	}else{
-      cube_lift_ref_inited = 0;
-      weapon_ref_inited = 0;
-    }
-//        ProcessReceivedData();
-//        printf("angle:%d,%d\r\n", target_angleID7, target_angleID8);
-	// Ê¹ÓÃvTaskDelayUntilÈ·±£¾«È·µÄÖÜÆÚÖ´ÐÐ
-	vTaskDelayUntil(&xLastWakeTime, xFrequency);
+            //å¤¹ç´§æ°”ç¼¸çš„é…ç½®
+//          if(ch[8] == 3){
+//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);//PF0
+//          }else if(ch[9] == 3){
+//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
+//          }
+
+//          //å‰åŽä¼¸ç¼©æ°”ç¼¸çš„é…ç½®
+//          if(ch[4] == 1){
+//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+//          }else if(ch[4] == 3){
+//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+//          }
+        }
+        else if(MODE == MODE_WEAPON) { // å¤¹å–æ­¦å™¨æ¨¡å¼ï¼šID7å¤šåœˆä½ç½®çŽ¯
+            cube_lift_ref_inited = 0;
+            if(weapon_ref_inited == 0){
+                // è¿›å…¥æ­¦å™¨æ¨¡å¼æ—¶é”å®šå½“å‰è§’åº¦ï¼Œé¿å…ç›®æ ‡è§’çªå˜
+                target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
+                weapon_ref_inited = 1;
+            }
+
+            {
+                int16_t ch1_val = RC_Receive_ch(1);
+                if(ch1_val > MOTOR7_WEAPON_CH1_DEADBAND){
+                    target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
+                } else if(ch1_val < -MOTOR7_WEAPON_CH1_DEADBAND){
+                    target_angleID7 -= MOTOR7_WEAPON_ANGLE_STEP;
+                }
+            }
+        }else{
+            cube_lift_ref_inited = 0;
+            weapon_ref_inited = 0;
+        }
+
+        // --------------------------
+        // æ­¥éª¤1ï¼šè¯»å–é¥æŽ§å™¨é€šé“å¹¶æ˜ å°„ä¸ºvxã€vyã€vw
+        // --------------------------
+        {
+            float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // å‰åŽæ¯”ä¾‹ï¼ˆ-1~1ï¼‰
+            float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // å·¦å³å¹³ç§»æ¯”ä¾‹ï¼ˆ-1~1ï¼‰
+            float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // æ—‹è½¬æ¯”ä¾‹ï¼ˆ-1~1ï¼‰
+
+            // æ˜ å°„ä¸ºå®žé™…é€Ÿåº¦ï¼ˆä¹˜ä»¥æœ€å¤§é€Ÿåº¦é™åˆ¶ï¼‰
+            vx = rc_vx * MAX_LINEAR_SPEED;    // å‰åŽé€Ÿåº¦ï¼ˆæ­£ï¼šå‰ï¼Œè´Ÿï¼šåŽï¼‰
+            vy = rc_vy * MAX_LINEAR_SPEED;    // å·¦å³å¹³ç§»é€Ÿåº¦ï¼ˆæ­£ï¼šå³ï¼Œè´Ÿï¼šå·¦ï¼‰
+            vw = rc_vw * MAX_ANGULAR_SPEED;   // æ—‹è½¬è§’é€Ÿåº¦ï¼ˆæ­£ï¼šé¡ºæ—¶é’ˆï¼Œè´Ÿï¼šé€†æ—¶é’ˆï¼‰
+        }
+
+        // --------------------------
+        // æ­¥éª¤2ï¼šè®¡ç®—å››ä¸ªè½®å­çš„ç›®æ ‡çº¿é€Ÿåº¦ï¼ˆm/sï¼‰
+        // --------------------------
+        wheel_speed[0] = vx + vy + vw; // * WHEEL_ROT_RADIUS;  // å·¦å‰
+        wheel_speed[1] = vx - vy + vw; // * WHEEL_ROT_RADIUS;  // å³å‰
+        wheel_speed[2] = vx - vy - vw; // * WHEEL_ROT_RADIUS;  // å·¦åŽ
+        wheel_speed[3] = vx + vy - vw; // * WHEEL_ROT_RADIUS;  // å³åŽ
+
+        // --------------------------
+        // æ­¥éª¤3ï¼šå°†è½®å­çº¿é€Ÿåº¦è½¬æ¢ä¸ºç”µæœºè½¬é€Ÿï¼ˆdpsï¼‰
+        // --------------------------
+        {
+            const float WHEEL_CIRCUMFERENCE = 2 * 3.14159f * WHEEL_RADIUS;  // è½®å­å‘¨é•¿(m)
+            for(int i = 0; i < 4; i++)
+            {
+                motor_target_speed[i] = (int16_t)(wheel_speed[i] / WHEEL_CIRCUMFERENCE * 360.0f);
+                motor_target_speed[i] *= MOTOR_DIR[i];
+
+                if(motor_target_speed[i] > 5000) motor_target_speed[i] = 5000;
+                else if(motor_target_speed[i] < -5000) motor_target_speed[i] = -5000;
+            }
+        }
+
+        // ID 1-4
+        motor3508_group.motors[0].target_speed = motor_target_speed[0];  // ID1
+        motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
+        motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
+        motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
+
+        // ch[1]ä»…åœ¨å‡é™æ¨¡å¼æŽ§åˆ¶ID5ï¼Œå…¶ä»–æ¨¡å¼ä¸‹ID5åœè½¬
+        if (MODE == MODE_LIFT_CONTROL) {
+            int16_t ch1_val = RC_Receive_ch(1);
+            int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
+            if (m5_target > 5000) m5_target = 5000;
+            else if (m5_target < -5000) m5_target = -5000;
+            motor3508_group.motors[4].target_speed = m5_target;  // ID5
+        } else {
+            motor3508_group.motors[4].target_speed = 0;
+        }
+
+        // ID6-ID12è§’åº¦æŽ§åˆ¶
+        motor3508_group.motors[5].target_angle = target_angleID6;
+        motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
+        motor3508_group.motors[7].target_angle = target_angleID8;  // ID8 (CAN2 ID=2)
+        motor3508_group.motors[8].target_angle = target_angleID9;
+        motor3508_group.motors[9].target_angle = target_angleID10;
+        motor3508_group.motors[10].target_angle = target_angleID11;
+        motor3508_group.motors[11].target_angle = target_angleID12;
+
+//      if(ch[5]==1){
+//          motor3508_group.motors[6].target_angle -=10000;
+//      }else if(ch[5]==3)motor3508_group.motors[6].target_angle +=10000;
+//      if(ch[6]==1){
+//          motor3508_group.motors[7].target_angle +=10000;
+//      }else if(ch[6]==3)motor3508_group.motors[7].target_angle -=10000;
+
+        // 5-12
+        for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) {
+            motor3508_group.motors[i].target_speed = 0;
+        }
+
+        Motor3508_AngleControl();
+        Motor3508_SpeedControl();
+
+        vTaskDelayUntil(&xLastWakeTime, xFrequency);
     }
 }
   /* USER CODE END MotorControlTaskFunction */
@@ -357,154 +426,17 @@ void MotorControlTaskFunction(void *argument) {
 void SystemMonitorTaskFunction(void *argument)
 {
 	/////////////////////////
-//	 printf("=== ÏµÍ³Æô¶¯ CAN ×´Ì¬ ===\n");
+//	 printf("=== ç³»ç»Ÿå¯åŠ¨ CAN çŠ¶æ€ ===\n");
 //    Simple_CAN_Check();
 	///////////////////////////
   /* USER CODE BEGIN SystemMonitorTaskFunction */
-  // 1. µ×ÅÌÎïÀí²ÎÊý£¨¸ù¾ÝÊµ¼Ê»úÐµ½á¹¹ÌîÐ´£¬µ¥Î»£ºm£©
-  #define WHEEL_RADIUS   0.076f   // ÂÖ×Ó°ë¾¶
-  #define WHEEL_ROT_RADIUS        0.347f        //Ðý×ª°ë¾¶
-
-  // 2. ¿ØÖÆ²ÎÊý£¨µ÷ÊÔÓÃ£¬µ¥Î»£º×ª»»ÏµÊý£©
-  #define MAX_LINEAR_SPEED  3.0f   // ×î´óÏßËÙ¶È£¨m/s£¬ÈçÇ°½ø/Æ½ÒÆ£©
-  #define MAX_ANGULAR_SPEED 2.0f   // ×î´óÐý×ª½ÇËÙ¶È£¨rad/s£©
-  #define RC_MID            992   // Ò£¿ØÆ÷Í¨µÀÖÐµãÖµ
-
-  // 3. µç»ú·½ÏòÐÞÕý£¨1:Õý×ª£¬-1:·´×ª£¬¸ù¾Ý½ÓÏßµ÷Õû£©
-  const int8_t MOTOR_DIR[4] = {1, 1, -1, -1};  // [×óÇ°, ÓÒ Ç°, ×óºó, ÓÒºó]
-
-  // 4. Ò£¿ØÆ÷Í¨µÀÓ³Éä£¨¸ù¾ÝÊµ¼ÊÒ£¿ØÆ÷¶¨Òå£©
-  #define CH_VX 2   // Ç°ºóËÙ¶ÈÍ¨µÀ£¨ch[2]£©
-  #define CH_VY 0   // ×óÓÒÆ½ÒÆÍ¨µÀ£¨ch[0]£©
-  #define CH_VW 3  // Ðý×ª½ÇËÙ¶ÈÍ¨µÀ£¨ch[3]£©
-
-  // ÁÙÊ±±äÁ¿
-  float vx, vy, vw;                  // µ×ÅÌÈý×ÔÓÉ¶ÈËÙ¶È£¨m/s, m/s, rad/s£©
-  float wheel_speed[4];              // ËÄ¸öÂÖ×ÓµÄÄ¿±êÏßËÙ¶È£¨m/s£©
-  int16_t motor_target_speed[4];     // ËÄ¸öµç»úµÄÄ¿±ê×ªËÙ£¨dps£©
-  uint32_t monitor_count = 0;
-  uint32_t last_time = HAL_GetTick();
-  uint32_t current_time;
-  uint32_t period_ms;
-  
   for(;;)
   {
-    {
-		 monitor_count++;
-        current_time = HAL_GetTick();
-        period_ms = current_time - last_time;
-        last_time = current_time;
-        
-        // ¼ì²éÊµ¼Ê¿ØÖÆÖÜÆÚ
-        if(period_ms > 1500) { // Èç¹ûÖÜÆÚ³¬¹ý15ms¾Í±¨¾¯
-            printf("!!! ¿ØÖÆÖÜÆÚÒì³£: %ums !!!\r\n", period_ms);
-        }
-      // --------------------------
-      // ²½Öè1£º¶ÁÈ¡Ò£¿ØÆ÷Í¨µÀ²¢Ó³ÉäÎªvx¡¢vy¡¢vw
-      // --------------------------
-      // Í¨µÀÖµ·¶Î§×ª»»Îª[-1,1]¹éÒ»»¯Öµ
-      float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // Ç°ºó±ÈÀý£¨-1~1£©
-      float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // ×óÓÒÆ½ÒÆ±ÈÀý£¨-1~1£©
-      float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // Ðý×ª±ÈÀý£¨-1~1£©
+      printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF:%umm,%u%%\r\n",
+             RC_Receive_ch(0), RC_Receive_ch(1), RC_Receive_ch(2), RC_Receive_ch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf_distance, tinyf_confidence);
 
-      // Ó³ÉäÎªÊµ¼ÊËÙ¶È£¨³ËÒÔ×î´óËÙ¶ÈÏÞÖÆ£©
-      vx = rc_vx * MAX_LINEAR_SPEED;    // Ç°ºóËÙ¶È£¨Õý£ºÇ°£¬¸º£ººó£©
-      vy = rc_vy * MAX_LINEAR_SPEED;    // ×óÓÒÆ½ÒÆËÙ¶È£¨Õý£ºÓÒ£¬¸º£º×ó£©
-      vw = rc_vw * MAX_ANGULAR_SPEED;   // Ðý×ª½ÇËÙ¶È£¨Õý£ºË³Ê±Õë£¬¸º£ºÄæÊ±Õë£©
-
-
-      // --------------------------
-      // ²½Öè2£º¼ÆËãËÄ¸öÂÖ×ÓµÄÄ¿±êÏßËÙ¶È£¨m/s£©
-      // Âó¿ËÄÉÄ·ÂÖËÙ¶È·ÖÅä¹«Ê½£¨ºËÐÄ£¡£©
-      // --------------------------
-     
-      wheel_speed[0] = vx + vy + vw; //* WHEEL_ROT_RADIUS;  // ×óÇ°
-      wheel_speed[1] = vx - vy + vw ;//* WHEEL_ROT_RADIUS;  // ÓÒÇ°
-      wheel_speed[2] = vx - vy - vw ;//* WHEEL_ROT_RADIUS;  // ×óºó
-      wheel_speed[3] = vx + vy - vw ;//* WHEEL_ROT_RADIUS;  // ÓÒºó
-
-  
-      // --------------------------
-      // ²½Öè3£º½«ÂÖ×ÓÏßËÙ¶È×ª»»Îªµç»ú×ªËÙ£¨dps£©
-      // ¹«Ê½£º×ªËÙ(dps) = (ÏßËÙ¶È(m/s) / ÂÖ×ÓÖÜ³¤(m)) * 360(dps)
-      // ÂÖ×ÓÖÜ³¤ = 2 * ¦Ð * ÂÖ×Ó°ë¾¶
-      // --------------------------
-      const float WHEEL_CIRCUMFERENCE = 2 * 3.14159f * WHEEL_RADIUS;  // ÂÖ×ÓÖÜ³¤(m)
-      for(int i=0; i<4; i++)
-      {
-        // ÏßËÙ¶È¡ú×ªËÙ£¨dps£©£º(m/s) / (m/È¦) = È¦/s ¡ú ¡Á360 = ¶È/s
-        motor_target_speed[i] = (int16_t)(wheel_speed[i] / WHEEL_CIRCUMFERENCE * 360.0f);
-        
-        // ·½ÏòÐÞÕý£¨¸ù¾Ýµç»ú°²×°·½Ïò£©
-        motor_target_speed[i] *= MOTOR_DIR[i];
-        
-        // ÏÞÖÆ×î´ó×ªËÙ£¨±£»¤µç»ú£©
-        if(motor_target_speed[i] > 5000) motor_target_speed[i] = 5000;
-        else if(motor_target_speed[i] < -5000) motor_target_speed[i] = -5000;
-      }
-
-     //can1 ID1-5  can2  ID7-8
-      // --------------------------
-      // ID 1-4
-      // --------------------------
-      motor3508_group.motors[0].target_speed = motor_target_speed[0];//motor_target_speed[0];  // ID1
-      motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
-      motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
-      motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
-      // ch[1]½öÔÚÉý½µÄ£Ê½¿ØÖÆID5£¬ÆäËûÄ£Ê½ÏÂID5Í£×ª
-      if (MODE == MODE_LIFT_CONTROL) {
-        int16_t ch1_val = RC_Receive_ch(1);
-        int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
-        if (m5_target > 5000) m5_target = 5000;
-        else if (m5_target < -5000) m5_target = -5000;
-        motor3508_group.motors[4].target_speed = m5_target;  // ID5
-      } else {
-        motor3508_group.motors[4].target_speed = 0;
-      }
-      // ID6-ID12½Ç¶È¿ØÖÆ
-	  motor3508_group.motors[5].target_angle = target_angleID6;
-      motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
-      motor3508_group.motors[7].target_angle = target_angleID8;  // ID8 (CAN2 ID=2)
-	  motor3508_group.motors[8].target_angle = target_angleID9;
-	  motor3508_group.motors[9].target_angle = target_angleID10;
-	  motor3508_group.motors[10].target_angle = target_angleID11;
-	  motor3508_group.motors[11].target_angle = target_angleID12;
-//	  if(ch[5]==1){
-//		  motor3508_group.motors[6].target_angle -=10000;
-//	  }else if(ch[5]==3)motor3508_group.motors[6].target_angle +=10000;
-//       if(ch[6]==1){
-//		  motor3508_group.motors[7].target_angle +=10000;
-//	  }else if(ch[6]==3)motor3508_group.motors[7].target_angle -=10000;
-
-      // 5-12
-      for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) motor3508_group.motors[i].target_speed = 0;
-
-      Motor3508_AngleControl();
-      Motor3508_SpeedControl();
-
-
-
-      // µ÷ÊÔÐÅÏ¢£¨´®¿Ú´òÓ¡£©
-      // --------------------------
-//      printf("vx:%.2f, vy:%.2f, vw:%.2f | ", vx, vy, vw);
-////      printf("LF:%d, RF:%d, LR:%d, RR:%d\r\n",
-////             motor_target_speed[0], motor_target_speed[1],
-////             motor_target_speed[2], motor_target_speed[3]);
-//	  printf("LF:%d, RF:%d, LR:%d, RR:%d\r\n",
-//             motor3508_group.motor1.target_speed, motor3508_group.motor2.target_speed,
-//             motor3508_group.motor3.target_speed, motor3508_group.motor4.target_speed);
-//	  
-//		printf("%d %d %d %d\r\n",ch[0],ch[1],ch[2],ch[3]);
-//		printf("Motor1 - Target:%d, Actual:%d, Output:%d, Current:%d\r\n",
-//             motor3508_group.motor1.target_speed,
-//             motor3508_group.motor1.speed,
-//             motor3508_group.motor1.output,
-//             motor3508_group.motor1.current);
-//             
-//		printf("CAN Status - MailboxesFree:%d\n", HAL_CAN_GetTxMailboxesFreeLevel(&hcan1));
-    }
-
-    osDelay(10);  // 10msÖÜÆÚ¸üÐÂ£¨Óëµç»ú¿ØÖÆÖÜÆÚÍ¬²½£©
+      osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
 }
+

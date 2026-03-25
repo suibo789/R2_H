@@ -2,19 +2,19 @@
 #define __W5500_USER_H	
 #include "W5500.h"
 
-extern unsigned int W5500_Send_Delay_Counter;		//W5500·¢ËÍÑÓÊ±¼ÆÊı±äÁ¿(ms)
+extern unsigned int W5500_Send_Delay_Counter;		//W5500å‘é€å»¶æ—¶è®¡æ•°å˜é‡(ms)
 
-void RCC_Configuration(void);						//ÉèÖÃÏµÍ³Ê±ÖÓÎª72MHZ(Õâ¸ö¿ÉÒÔ¸ù¾İĞèÒª¸Ä)
-void NVIC_Configuration(void);					//STM32ÖĞ¶ÏÏòÁ¿±íÅäÅäÖÃ
-void Timer2_Init_Config(void);					//Timer2³õÊ¼»¯ÅäÖÃ
-void System_Initialization(void);				//STM32ÏµÍ³³õÊ¼»¯º¯Êı(³õÊ¼»¯STM32Ê±ÖÓ¼°ÍâÉè)
-void Delay(unsigned int d);							//ÑÓÊ±º¯Êı(ms)
+void RCC_Configuration(void);						//è®¾ç½®ç³»ç»Ÿæ—¶é’Ÿä¸º72MHZ(è¿™ä¸ªå¯ä»¥æ ¹æ®éœ€è¦æ”¹)
+void NVIC_Configuration(void);					//STM32ä¸­æ–­å‘é‡è¡¨é…é…ç½®
+void Timer2_Init_Config(void);					//Timer2åˆå§‹åŒ–é…ç½®
+void System_Initialization(void);				//STM32ç³»ç»Ÿåˆå§‹åŒ–å‡½æ•°(åˆå§‹åŒ–STM32æ—¶é’ŸåŠå¤–è®¾)
+void Delay(unsigned int d);							//å»¶æ—¶å‡½æ•°(ms)
 
-void W5500_Initialization(void);				//W5500³õÊ¼»¯ÅäÖÃ
-void Load_Net_Parameters_Client(void);	//×°ÔØÍøÂç²ÎÊı(¿Í»§¶ËÄ£Ê½)
-void Load_Net_Parameters_Server(void);	//×°ÔØÍøÂç²ÎÊı(·şÎñ¶ËÄ£Ê½)
-void Load_Net_Parameters_UDP(void);			//×°ÔØÍøÂç²ÎÊı(UDPÄ£Ê½)
-void W5500_Socket_Set(void);						//W5500¶Ë¿Ú³õÊ¼»¯ÅäÖÃ
-void Process_Socket_Data(SOCKET s);			//W5500½ÓÊÕ²¢·¢ËÍ½ÓÊÕµ½µÄÊı¾İ
+void W5500_Initialization(void);				//W5500åˆå§‹åŒ–é…ç½®
+void Load_Net_Parameters_Client(void);	//è£…è½½ç½‘ç»œå‚æ•°(å®¢æˆ·ç«¯æ¨¡å¼)
+void Load_Net_Parameters_Server(void);	//è£…è½½ç½‘ç»œå‚æ•°(æœåŠ¡ç«¯æ¨¡å¼)
+void Load_Net_Parameters_UDP(void);			//è£…è½½ç½‘ç»œå‚æ•°(UDPæ¨¡å¼)
+void W5500_Socket_Set(void);						//W5500ç«¯å£åˆå§‹åŒ–é…ç½®
+void Process_Socket_Data(SOCKET s);			//W5500æ¥æ”¶å¹¶å‘é€æ¥æ”¶åˆ°çš„æ•°æ®
 
 #endif

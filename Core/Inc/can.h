@@ -45,12 +45,12 @@ void MX_CAN1_Init(void);
 /* USER CODE END Prototypes */
 
 /* USER CODE BEGIN Private defines */
-extern CAN_HandleTypeDef hcan2;  // Ìí¼ÓCAN2¾ä±úÉùÃ÷
+extern CAN_HandleTypeDef hcan2;  // æ·»åŠ CAN2å¥æŸ„å£°æ˜
 /* USER CODE END Private defines */
 
 /* USER CODE BEGIN Prototypes */
-void MX_CAN2_Init(void);  // Ìí¼ÓCAN2³õÊ¼»¯º¯ÊıÉùÃ÷
-void Simple_CAN_Check(void);//²âÊÔº¯Êı
+void MX_CAN2_Init(void);  // æ·»åŠ CAN2åˆå§‹åŒ–å‡½æ•°å£°æ˜
+void Simple_CAN_Check(void);//æµ‹è¯•å‡½æ•°
 /* USER CODE END Prototypes */
 
 #ifdef __cplusplus

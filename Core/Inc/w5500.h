@@ -2,7 +2,7 @@
 #define	_W5500_H_
 
 /***************** Common Register *****************/
-/******************** Í¨ÓÃ¼Ä´æÆ÷ ********************/
+/******************** é€šç”¨å¯„å­˜å™¨ ********************/
 #define MR				0x0000
 	#define RST				0x80
 	#define WOL				0x20
@@ -70,7 +70,7 @@
 #define VERR			0x0039
 
 /********************* Socket Register *******************/
-/*********************** Ì×½Ó×Ö¼Ä´æÆ÷ *********************/
+/*********************** å¥—æ¥å­—å¯„å­˜å™¨ *********************/
 #define Sn_MR						0x0000
 	#define MULTI_MFEN			0x80
 	#define BCASTB					0x40
@@ -147,19 +147,19 @@
 /************************ SPI Control Byte *************************/
 /*******************************************************************/
 /* Operation mode bits */
-/* ²Ù×÷Ä£Ê½Î» */
+/* æ“ä½œæ¨¡å¼ä½ */
 #define VDM				0x00
 #define FDM1			0x01
 #define	FDM2			0x02
 #define FDM4			0x03
 
 /* Read_Write control bit */
-/* ¶ÁĞ´¿ØÖÆÎ» */
+/* è¯»å†™æ§åˆ¶ä½ */
 #define RWB_READ	0x00
 #define RWB_WRITE	0x04
 
 /* Block select bits */
-/* ¿éÑ¡ÔñÎ» */
+/* å—é€‰æ‹©ä½ */
 #define COMMON_R	0x00
 
 /* Socket 0 */
@@ -205,70 +205,70 @@
 #define TRUE			0xff
 #define FALSE			0x00
 
-#define S_RX_SIZE	2048									/*¶¨ÒåSocket½ÓÊÕ»º³åÇøµÄ´óĞ¡£¬¿ÉÒÔ¸ù¾İW5500_RMSRµÄÉèÖÃĞŞ¸Ä */
-#define S_TX_SIZE	2048									/*¶¨ÒåSocket·¢ËÍ»º³åÇøµÄ´óĞ¡£¬¿ÉÒÔ¸ù¾İW5500_TMSRµÄÉèÖÃĞŞ¸Ä */
+#define S_RX_SIZE	2048									/*å®šä¹‰Socketæ¥æ”¶ç¼“å†²åŒºçš„å¤§å°ï¼Œå¯ä»¥æ ¹æ®W5500_RMSRçš„è®¾ç½®ä¿®æ”¹ */
+#define S_TX_SIZE	2048									/*å®šä¹‰Socketå‘é€ç¼“å†²åŒºçš„å¤§å°ï¼Œå¯ä»¥æ ¹æ®W5500_TMSRçš„è®¾ç½®ä¿®æ”¹ */
 
-/***************----- W5500 GPIO¶¨Òå -----***************/
-#define W5500_SCS		GPIO_PIN_4					//¶¨ÒåW5500µÄCSÒı½Å	 
+/***************----- W5500 GPIOå®šä¹‰ -----***************/
+#define W5500_SCS		GPIO_PIN_4					//å®šä¹‰W5500çš„CSå¼•è„š	 
 #define W5500_SCS_PORT	GPIOA
 	
-#define W5500_RST		GPIO_PIN_5					//¶¨ÒåW5500µÄRSTÒı½Å
+#define W5500_RST		GPIO_PIN_5					//å®šä¹‰W5500çš„RSTå¼•è„š
 #define W5500_RST_PORT	GPIOC
 
-#define W5500_INT		GPIO_PIN_14					//¶¨ÒåW5500µÄINTÒı½Å
+#define W5500_INT		GPIO_PIN_14					//å®šä¹‰W5500çš„INTå¼•è„š
 #define W5500_INT_PORT	GPIOC
-/***************----- ÍøÂç²ÎÊı±äÁ¿¶¨Òå -----***************/
-extern unsigned char Gateway_IP[4];			//Íø¹ØIPµØÖ· 
-extern unsigned char Sub_Mask[4];				//×ÓÍøÑÚÂë 
-extern unsigned char Phy_Addr[6];				//ÎïÀíµØÖ·(MAC) 
-extern unsigned char IP_Addr[4];				//±¾»úIPµØÖ· 
+/***************----- ç½‘ç»œå‚æ•°å˜é‡å®šä¹‰ -----***************/
+extern unsigned char Gateway_IP[4];			//ç½‘å…³IPåœ°å€ 
+extern unsigned char Sub_Mask[4];				//å­ç½‘æ©ç  
+extern unsigned char Phy_Addr[6];				//ç‰©ç†åœ°å€(MAC) 
+extern unsigned char IP_Addr[4];				//æœ¬æœºIPåœ°å€ 
 
-extern unsigned char S0_Port[2];				//¶Ë¿Ú0µÄ¶Ë¿ÚºÅ(5000) 
-extern unsigned char S0_DIP[4];					//¶Ë¿Ú0Ä¿µÄIPµØÖ· 
-extern unsigned char S0_DPort[2];				//¶Ë¿Ú0Ä¿µÄ¶Ë¿ÚºÅ(6000) 
+extern unsigned char S0_Port[2];				//ç«¯å£0çš„ç«¯å£å·(5000) 
+extern unsigned char S0_DIP[4];					//ç«¯å£0ç›®çš„IPåœ°å€ 
+extern unsigned char S0_DPort[2];				//ç«¯å£0ç›®çš„ç«¯å£å·(6000) 
 
-extern unsigned char UDP_DIPR[4];				//UDP(¹ã²¥)Ä£Ê½,Ä¿µÄÖ÷»úIPµØÖ·
-extern unsigned char UDP_DPORT[2];			//UDP(¹ã²¥)Ä£Ê½,Ä¿µÄÖ÷»ú¶Ë¿ÚºÅ
+extern unsigned char UDP_DIPR[4];				//UDP(å¹¿æ’­)æ¨¡å¼,ç›®çš„ä¸»æœºIPåœ°å€
+extern unsigned char UDP_DPORT[2];			//UDP(å¹¿æ’­)æ¨¡å¼,ç›®çš„ä¸»æœºç«¯å£å·
 
-/***************----- ¶Ë¿ÚµÄÔËĞĞÄ£Ê½ -----***************/
-extern unsigned char S0_Mode;						//¶Ë¿Ú0µÄÔËĞĞÄ£Ê½,0:TCP·şÎñÆ÷Ä£Ê½,1:TCP¿Í»§¶ËÄ£Ê½,2:UDP(¹ã²¥)Ä£Ê½
-#define TCP_SERVER		0x00							//TCP·şÎñÆ÷Ä£Ê½
-#define TCP_CLIENT		0x01							//TCP¿Í»§¶ËÄ£Ê½ 
-#define UDP_MODE		0x02								//UDP(¹ã²¥)Ä£Ê½ 
+/***************----- ç«¯å£çš„è¿è¡Œæ¨¡å¼ -----***************/
+extern unsigned char S0_Mode;						//ç«¯å£0çš„è¿è¡Œæ¨¡å¼,0:TCPæœåŠ¡å™¨æ¨¡å¼,1:TCPå®¢æˆ·ç«¯æ¨¡å¼,2:UDP(å¹¿æ’­)æ¨¡å¼
+#define TCP_SERVER		0x00							//TCPæœåŠ¡å™¨æ¨¡å¼
+#define TCP_CLIENT		0x01							//TCPå®¢æˆ·ç«¯æ¨¡å¼ 
+#define UDP_MODE		0x02								//UDP(å¹¿æ’­)æ¨¡å¼ 
 
-/***************----- ¶Ë¿ÚµÄÔËĞĞ×´Ì¬ -----***************/
-extern unsigned char S0_State;					//¶Ë¿Ú0×´Ì¬¼ÇÂ¼,1:¶Ë¿ÚÍê³É³õÊ¼»¯,2¶Ë¿ÚÍê³ÉÁ¬½Ó(¿ÉÒÔÕı³£´«ÊäÊı¾İ) 
-#define S_INIT			0x01								//¶Ë¿ÚÍê³É³õÊ¼»¯ 
-#define S_CONN			0x02								//¶Ë¿ÚÍê³ÉÁ¬½Ó,¿ÉÒÔÕı³£´«ÊäÊı¾İ 
+/***************----- ç«¯å£çš„è¿è¡ŒçŠ¶æ€ -----***************/
+extern unsigned char S0_State;					//ç«¯å£0çŠ¶æ€è®°å½•,1:ç«¯å£å®Œæˆåˆå§‹åŒ–,2ç«¯å£å®Œæˆè¿æ¥(å¯ä»¥æ­£å¸¸ä¼ è¾“æ•°æ®) 
+#define S_INIT			0x01								//ç«¯å£å®Œæˆåˆå§‹åŒ– 
+#define S_CONN			0x02								//ç«¯å£å®Œæˆè¿æ¥,å¯ä»¥æ­£å¸¸ä¼ è¾“æ•°æ® 
 
-/***************----- ¶Ë¿ÚÊÕ·¢Êı¾İµÄ×´Ì¬ -----***************/
-extern unsigned char S0_Data;						//¶Ë¿Ú0½ÓÊÕºÍ·¢ËÍÊı¾İµÄ×´Ì¬,1:¶Ë¿Ú½ÓÊÕµ½Êı¾İ,2:¶Ë¿Ú·¢ËÍÊı¾İÍê³É 
-#define S_RECEIVE		0x01								//¶Ë¿Ú½ÓÊÕµ½Ò»¸öÊı¾İ°ü 
-#define S_TRANSMITOK	0x02							//¶Ë¿Ú·¢ËÍÒ»¸öÊı¾İ°üÍê³É 
+/***************----- ç«¯å£æ”¶å‘æ•°æ®çš„çŠ¶æ€ -----***************/
+extern unsigned char S0_Data;						//ç«¯å£0æ¥æ”¶å’Œå‘é€æ•°æ®çš„çŠ¶æ€,1:ç«¯å£æ¥æ”¶åˆ°æ•°æ®,2:ç«¯å£å‘é€æ•°æ®å®Œæˆ 
+#define S_RECEIVE		0x01								//ç«¯å£æ¥æ”¶åˆ°ä¸€ä¸ªæ•°æ®åŒ… 
+#define S_TRANSMITOK	0x02							//ç«¯å£å‘é€ä¸€ä¸ªæ•°æ®åŒ…å®Œæˆ 
 
-/***************----- ¶Ë¿ÚÊı¾İ»º³åÇø -----***************/
-extern unsigned char Rx_Buffer[2048];		//¶Ë¿Ú½ÓÊÕÊı¾İ»º³åÇø 
-extern unsigned char Tx_Buffer[2048];		//¶Ë¿Ú·¢ËÍÊı¾İ»º³åÇø 
+/***************----- ç«¯å£æ•°æ®ç¼“å†²åŒº -----***************/
+extern unsigned char Rx_Buffer[2048];		//ç«¯å£æ¥æ”¶æ•°æ®ç¼“å†²åŒº 
+extern unsigned char Tx_Buffer[2048];		//ç«¯å£å‘é€æ•°æ®ç¼“å†²åŒº 
 
-extern unsigned char W5500_Interrupt;		//W5500ÖĞ¶Ï±êÖ¾(0:ÎŞÖĞ¶Ï,1:ÓĞÖĞ¶Ï)
-typedef unsigned char SOCKET;						//×Ô¶¨Òå¶Ë¿ÚºÅÊı¾İÀàĞÍ
-extern void Error_Handler(void);  // Ìí¼ÓError_HandlerÉùÃ÷
+extern unsigned char W5500_Interrupt;		//W5500ä¸­æ–­æ ‡å¿—(0:æ— ä¸­æ–­,1:æœ‰ä¸­æ–­)
+typedef unsigned char SOCKET;						//è‡ªå®šä¹‰ç«¯å£å·æ•°æ®ç±»å‹
+extern void Error_Handler(void);  // æ·»åŠ Error_Handlerå£°æ˜
 extern void SPI1_Send_Byte(unsigned char dat);
 extern void SPI1_Send_Short(unsigned short dat);
-extern void Delay(unsigned int d);									//ÑÓÊ±º¯Êı(ms)
-extern void W5500_GPIO_Configuration(void);					//W5500 GPIO³õÊ¼»¯ÅäÖÃ
-extern void W5500_NVIC_Configuration(void);					//W5500 ½ÓÊÕÒı½ÅÖĞ¶ÏÓÅÏÈ¼¶ÉèÖÃ
-extern void SPI_Configuration(void);								//W5500 SPI³õÊ¼»¯ÅäÖÃ(STM32 SPI1)
-extern void W5500_Hardware_Reset(void);							//Ó²¼ş¸´Î»W5500
-extern void W5500_Init(void);												//³õÊ¼»¯W5500¼Ä´æÆ÷º¯Êı
-extern unsigned char Detect_Gateway(void);					//¼ì²éÍø¹Ø·şÎñÆ÷
-extern void Socket_Init(SOCKET s);									//Ö¸¶¨Socket(0~7)³õÊ¼»¯
-extern unsigned char Socket_Connect(SOCKET s);			//ÉèÖÃÖ¸¶¨Socket(0~7)Îª¿Í»§¶ËÓëÔ¶³Ì·şÎñÆ÷Á¬½Ó
-extern unsigned char Socket_Listen(SOCKET s);				//ÉèÖÃÖ¸¶¨Socket(0~7)×÷Îª·şÎñÆ÷µÈ´ıÔ¶³ÌÖ÷»úµÄÁ¬½Ó
-extern unsigned char Socket_UDP(SOCKET s);					//ÉèÖÃÖ¸¶¨Socket(0~7)ÎªUDPÄ£Ê½
-extern unsigned short Read_SOCK_Data_Buffer(SOCKET s, unsigned char *dat_ptr);									//Ö¸¶¨Socket(0~7)½ÓÊÕÊı¾İ´¦Àí
-extern void Write_SOCK_Data_Buffer(SOCKET s, unsigned char *dat_ptr, unsigned short size); 			//Ö¸¶¨Socket(0~7)·¢ËÍÊı¾İ´¦Àí
-extern void W5500_Interrupt_Process(void);					//W5500ÖĞ¶Ï´¦Àí³ÌĞò¿ò¼Ü
+extern void Delay(unsigned int d);									//å»¶æ—¶å‡½æ•°(ms)
+extern void W5500_GPIO_Configuration(void);					//W5500 GPIOåˆå§‹åŒ–é…ç½®
+extern void W5500_NVIC_Configuration(void);					//W5500 æ¥æ”¶å¼•è„šä¸­æ–­ä¼˜å…ˆçº§è®¾ç½®
+extern void SPI_Configuration(void);								//W5500 SPIåˆå§‹åŒ–é…ç½®(STM32 SPI1)
+extern void W5500_Hardware_Reset(void);							//ç¡¬ä»¶å¤ä½W5500
+extern void W5500_Init(void);												//åˆå§‹åŒ–W5500å¯„å­˜å™¨å‡½æ•°
+extern unsigned char Detect_Gateway(void);					//æ£€æŸ¥ç½‘å…³æœåŠ¡å™¨
+extern void Socket_Init(SOCKET s);									//æŒ‡å®šSocket(0~7)åˆå§‹åŒ–
+extern unsigned char Socket_Connect(SOCKET s);			//è®¾ç½®æŒ‡å®šSocket(0~7)ä¸ºå®¢æˆ·ç«¯ä¸è¿œç¨‹æœåŠ¡å™¨è¿æ¥
+extern unsigned char Socket_Listen(SOCKET s);				//è®¾ç½®æŒ‡å®šSocket(0~7)ä½œä¸ºæœåŠ¡å™¨ç­‰å¾…è¿œç¨‹ä¸»æœºçš„è¿æ¥
+extern unsigned char Socket_UDP(SOCKET s);					//è®¾ç½®æŒ‡å®šSocket(0~7)ä¸ºUDPæ¨¡å¼
+extern unsigned short Read_SOCK_Data_Buffer(SOCKET s, unsigned char *dat_ptr);									//æŒ‡å®šSocket(0~7)æ¥æ”¶æ•°æ®å¤„ç†
+extern void Write_SOCK_Data_Buffer(SOCKET s, unsigned char *dat_ptr, unsigned short size); 			//æŒ‡å®šSocket(0~7)å‘é€æ•°æ®å¤„ç†
+extern void W5500_Interrupt_Process(void);					//W5500ä¸­æ–­å¤„ç†ç¨‹åºæ¡†æ¶
 
 #endif
 
