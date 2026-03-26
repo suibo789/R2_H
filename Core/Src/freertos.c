@@ -53,6 +53,11 @@
 #define MOTOR6_CUBE_ANGLE_STEP    62        // 每周期角度增量
 #define MOTOR7_WEAPON_CH1_DEADBAND 20       // 武器模式CH1死区
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
+
+#define MYACTUATOR_WEAPON_CH1_DEADBAND 20       // 方块角度夹取模式CH1死区
+#define MYACTUATOR_WEAPON_ANGLE_STEP   3       // 方块角度夹取模式每周期角度增量
+#define MYACTUATOR_WEAPON_MAX_SPEED    (MYACTUATOR_WEAPON_ANGLE_STEP * 100U) // A4最大速度(dps)
+
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
@@ -236,6 +241,8 @@ void MotorControlTaskFunction(void *argument) {
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;
     uint8_t weapon_ref_inited = 0;
+    uint8_t myactuator_ref_inited = 0;
+    int32_t target_angle_MYACTUATOR = 0;
     float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
     float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
     int16_t motor_target_speed[4];     // 四个电机的目标转速（dps）
@@ -257,8 +264,9 @@ void MotorControlTaskFunction(void *argument) {
 
         if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
         {
-            cube_lift_ref_inited = 0;
+            cube_lift_ref_inited = 0;//脉塔状态判断值
             weapon_ref_inited = 0;
+            myactuator_ref_inited = 0;
             //上下伸缩气缸的配置
             if(RC_Receive_ch(4) == 1){
                 HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
@@ -268,21 +276,64 @@ void MotorControlTaskFunction(void *argument) {
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
         {
-            weapon_ref_inited = 0;
-            if(cube_lift_ref_inited == 0){
-                target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
-                cube_lift_ref_inited = 1;
-            }
+            int16_t ch1_val = RC_Receive_ch(1); //读取通道值
+            int16_t ch6_val = RC_Receive_ch(6);
 
+            if(ch6_val == 1)
             {
-                int16_t ch1_val = RC_Receive_ch(1);
-                if(ch1_val > MOTOR6_CH1_DEADBAND){
-                    target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
-                } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
-                    target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
+                myactuator_ref_inited = 0;
+                weapon_ref_inited = 0;
+                if(cube_lift_ref_inited == 0)
+                {
+                    target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
+                    cube_lift_ref_inited = 1;
+                }
+
+                {
+                    
+                    if(ch1_val > MOTOR6_CH1_DEADBAND){
+                        target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
+                    } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
+                        target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
+                    }
                 }
             }
-            
+            else if(ch6_val == 2)
+            {
+                cube_lift_ref_inited = 0;           //状态判断值
+                if (myactuator_ref_inited == 0) {
+                    // 设零点前置条件：摇杆回中（死区内），避免边动边写零点
+                    if ((ch1_val < MYACTUATOR_WEAPON_CH1_DEADBAND) &&
+                        (ch1_val > -MYACTUATOR_WEAPON_CH1_DEADBAND)) {
+                        CAN2_Send_MYACTUATOR_StopCmd();
+                        osDelay(2);
+                        CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
+                        osDelay(2);
+                        target_angle_MYACTUATOR = 0;
+                        myactuator_ref_inited = 1;
+                    } else {
+                        // 未满足前置条件时等待，不进入位置控制累加
+                        vTaskDelayUntil(&xLastWakeTime, xFrequency);
+                        continue;
+                    }
+                }
+
+                if(ch1_val > MYACTUATOR_WEAPON_CH1_DEADBAND){
+                    target_angle_MYACTUATOR += MYACTUATOR_WEAPON_ANGLE_STEP;
+                } else if(ch1_val < -MYACTUATOR_WEAPON_CH1_DEADBAND){
+                    target_angle_MYACTUATOR -= MYACTUATOR_WEAPON_ANGLE_STEP;
+                }
+
+                CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
+                    target_angle_MYACTUATOR,
+                    (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
+                );
+            }
+            else
+            {
+                myactuator_ref_inited = 0;
+            }
+             
             // 两组两个的同步电机配置
 //          if(ch[7] == 1) {
 //              target_angleID9 += ANGLE_INCREMENT_PER_CYCLE;
@@ -316,6 +367,7 @@ void MotorControlTaskFunction(void *argument) {
         }
         else if(MODE == MODE_WEAPON) { // 夹取武器模式：ID7多圈位置环
             cube_lift_ref_inited = 0;
+            myactuator_ref_inited = 0;
             if(weapon_ref_inited == 0){
                 // 进入武器模式时锁定当前角度，避免目标角突变
                 target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
@@ -333,6 +385,7 @@ void MotorControlTaskFunction(void *argument) {
         }else{
             cube_lift_ref_inited = 0;
             weapon_ref_inited = 0;
+            myactuator_ref_inited = 0;
         }
 
         // --------------------------
@@ -439,4 +492,3 @@ void SystemMonitorTaskFunction(void *argument)
   }
   /* USER CODE END SystemMonitorTaskFunction */
 }
-

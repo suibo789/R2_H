@@ -34,7 +34,7 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.speed_pid[i].kp = speed_kp;
         motor3508_pid.speed_pid[i].ki = speed_ki;
         motor3508_pid.speed_pid[i].kd = speed_kd;
-        motor3508_pid.speed_pid[i].max_out = PWM_MAX;
+        motor3508_pid.speed_pid[i].max_out = MOTOR_CAN_CMD_MAX;
         motor3508_pid.speed_pid[i].max_iout = 1000.0f;
         
         // 角度环PID（位置式）
@@ -59,6 +59,19 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.angle_pid[i].max_out = 2200.0f;
     }
 
+    // ID6单独增强：优先保证“带得动”。
+    motor3508_pid.speed_pid[5].kp = 6.0f;
+    motor3508_pid.speed_pid[5].ki = 0.08f;
+    motor3508_pid.speed_pid[5].kd = 0.0f;
+    motor3508_pid.speed_pid[5].max_iout = 8000.0f;
+    motor3508_pid.speed_pid[5].max_out = MOTOR_CAN_CMD_MAX;
+
+    motor3508_pid.angle_pid[5].kp = 5.0f;
+    motor3508_pid.angle_pid[5].ki = 0.0f;
+    motor3508_pid.angle_pid[5].kd = 0.05f;
+    motor3508_pid.angle_pid[5].max_out = 6000.0f;
+    motor3508_pid.angle_pid[5].max_iout = 0.0f;
+
     motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5固定为速度环
 }
 
@@ -67,7 +80,7 @@ void Motor3508_PID_Init(void) {
  * @param  pid: PID句柄
  * @param  target: 目标速度（dps）
  * @param  feedback: 实际速度（dps）
- * @retval PID输出（PWM）
+ * @retval PID输出（CAN电流指令）
  */
 float Motor3508_SpeedPID_Calc(PID_HandleTypeDef *pid, int16_t target, int16_t feedback) {
     if (pid == NULL) return 0.0f;
@@ -163,7 +176,7 @@ void Motor3508_CalcTotalECD(Motor3508_HandleTypeDef *motor) {
  */
 void Motor3508_SpeedControl(void) {
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
-        motor3508_group.motors[i].output = Motor3508_SpeedPID_Calc(
+        motor3508_group.motors[i].can_cmd = Motor3508_SpeedPID_Calc(
             &motor3508_pid.speed_pid[i],
             motor3508_group.motors[i].target_speed,
             motor3508_group.motors[i].speed
@@ -190,8 +203,13 @@ void Motor3508_AngleControl(void) {
         // 1. 角度环计算：目标角度→速度目标
         float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, motor->total_ecd * 360.0f / ENCODER_MAX);
         
-        if (speed_target > 3500.0f) speed_target = 3500.0f;
-        else if (speed_target < -3500.0f) speed_target = -3500.0f;
+        if (i == 5) {
+            if (speed_target > 7000.0f) speed_target = 7000.0f;
+            else if (speed_target < -7000.0f) speed_target = -7000.0f;
+        } else {
+            if (speed_target > 3500.0f) speed_target = 3500.0f;
+            else if (speed_target < -3500.0f) speed_target = -3500.0f;
+        }
 
         // 2. 小误差区清空速度环残留，避免目标点附近来回回跳
         if (fabsf(angle_pid->error[0]) < 4.0f) {

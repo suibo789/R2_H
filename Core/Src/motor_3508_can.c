@@ -68,7 +68,7 @@ void Motor3508_ParseFeedback(CAN_HandleTypeDef *hcan, uint32_t std_id, uint8_t *
 }
 
 /**
- * @brief  按总线分组，提取电机指令（物理ID 1-6对应逻辑电机）
+ * @brief  按总线分组，提取电机CAN电流指令（物理ID 1-6对应逻辑电机）
  * @param  hcan: CAN总线句柄（&hcan1 / &hcan2）
  * @param  cmd_buf: 输出缓冲区（长度6，对应物理ID 1-6的指令）
  */
@@ -81,14 +81,14 @@ static void Motor3508_GetCmdByCAN(CAN_HandleTypeDef* hcan, int16_t cmd_buf[6]) {
             uint8_t physical_id = motor_id_map[i].physical_id;  // 物理ID 1-6
             if (physical_id >= 1 && physical_id <= 6) {
                 // 物理ID 1→索引0，物理ID 6→索引5
-                cmd_buf[physical_id - 1] = motor3508_group.motors[i].output;
+                cmd_buf[physical_id - 1] = motor3508_group.motors[i].can_cmd;
             }
         }
     }
 }
 
 /**
- * @brief  按C620协议发送所有电机指令（CAN1+CAN2）
+ * @brief  按C620协议发送所有电机CAN电流指令（CAN1+CAN2）
  * @note   每个总线分两帧：0x200（物理1-4）、0x1FF（物理5-8）
  */
 void Motor3508_Send_All_Cmd(void) {
@@ -203,8 +203,11 @@ void Motor3508_Send_All_Cmd(void) {
 //        printf("CAN2邮箱忙，跳过第二帧\r\n");
     }
 }
-
-void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed)
+/**
+ * @brief  脉塔电机的绝对位置发送函数
+ * @note   angleControl为3600代表实际角度360°；maxSpeed为每秒转动度数：
+ */
+void CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed)
 {
 	uint32_t tx_mailbox;
 	HAL_StatusTypeDef status;
@@ -239,7 +242,7 @@ void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint
 //        printf("CAN2邮箱忙，跳过第一帧\r\n");
     }  // 执行发送
 }
-void CAN2_Send_SpeedControlCmd(int32_t speedControl)
+void CAN2_Send_MYACTUATOR_SpeedControlCmd(int32_t speedControl)
 {
 	uint32_t tx_mailbox;
 	HAL_StatusTypeDef status;
@@ -267,4 +270,53 @@ void CAN2_Send_SpeedControlCmd(int32_t speedControl)
     } else {
 //        printf("CAN2邮箱忙，跳过第一帧\r\n");
     }  // 执行发送
+}
+
+static void CAN2_Send_MYACTUATOR_SimpleCmd(uint8_t cmd)
+{
+    uint32_t tx_mailbox;
+    HAL_StatusTypeDef status;
+    uint8_t tx_data[8] = {0};
+    CAN_TxHeaderTypeDef tx_msg;
+
+    tx_msg.StdId = 0x280;
+    tx_msg.IDE = CAN_ID_STD;
+    tx_msg.RTR = CAN_RTR_DATA;
+    tx_msg.DLC = 8;
+    tx_msg.TransmitGlobalTime = DISABLE;
+
+    tx_data[0] = cmd;
+
+    if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
+        status = HAL_CAN_AddTxMessage(&hcan2, &tx_msg, tx_data, &tx_mailbox);
+        if (status != HAL_OK) {
+//            printf("CAN2 0x280 simple cmd发送失败: %d\r\n", status);
+        }
+    } else {
+//        printf("CAN2邮箱忙，跳过simple cmd\r\n");
+    }
+}
+
+void CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd(void)
+{
+    // 协议命令：设当前位置为零点
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x64);
+}
+
+void CAN2_Send_MYACTUATOR_StopCmd(void)
+{
+    // 协议命令：电机停止
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x81);
+}
+
+void CAN2_Send_MYACTUATOR_BrakeLockCmd(void)
+{
+    // 协议命令：锁定刹车
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x78);
+}
+
+void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void)
+{
+    // 协议命令：释放刹车
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x77);
 }

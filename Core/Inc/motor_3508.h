@@ -6,9 +6,9 @@
 #include "can.h"
 // 3508电机硬件参数
 #define ENCODER_MAX       8192    // 编码器分辨率（一圈脉冲数）
-#define PWM_MAX           16384   // 最大PWM输出（3508电调范围）
-#define PWM_MIN          -16384   // 最小PWM输出
-
+// C620/C610 CAN电流指令范围：-16384 ~ 16384
+#define MOTOR_CAN_CMD_MAX 16384
+#define MOTOR_CAN_CMD_MIN -16384
 #define CAN_CTRL_ID_M1M4    0x200   // 控制物理ID 1-4号电机
 #define CAN_CTRL_ID_M5M8    0x1FF   // 控制物理ID 5-8号电机
 
@@ -104,7 +104,7 @@ typedef struct {
     uint16_t last_ecd;     // 上一次编码器值
     int16_t target_speed;  // 目标转速（dps）
     int32_t target_angle;  // 目标角度（度，角度环用，多圈）
-    int16_t output;        // 当前PWM输出
+    int16_t can_cmd;       // 当前CAN电流指令（发送给电调）
     uint8_t init_flag;     // 初始化标志（0:未初始化,1:已初始化）
 } Motor3508_HandleTypeDef;
 
@@ -138,8 +138,11 @@ void Motor3508_AngleControl(void);
 // void Motor3508_SendCmd_CAN1(...);
 // void Motor3508_SendCmd_CAN2(...);
 void Motor3508_Send_All_Cmd(void); // 新的发送函数
-void CAN2_Send_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//脉塔电机的绝对位置发送函数
-void CAN2_Send_SpeedControlCmd(int32_t speedControl);//脉塔电机的速度控制发送函数
+void CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//脉塔电机的绝对位置发送函数
+void CAN2_Send_MYACTUATOR_SpeedControlCmd(int32_t speedControl);//脉塔电机的速度控制发送函数
+void CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd(void);    // 设当前位置为零点
+void CAN2_Send_MYACTUATOR_StopCmd(void);                        // 停止指令
+void CAN2_Send_MYACTUATOR_BrakeLockCmd(void);                   // 刹车锁定
+void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void);                // 刹车释放
 
 #endif
-
