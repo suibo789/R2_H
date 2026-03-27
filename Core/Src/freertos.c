@@ -55,7 +55,7 @@
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
 #define MYACTUATOR_WEAPON_CH1_DEADBAND 20       // 方块角度夹取模式CH1死区
-#define MYACTUATOR_WEAPON_ANGLE_STEP   3       // 方块角度夹取模式每周期角度增量
+#define MYACTUATOR_WEAPON_ANGLE_STEP   30      // 方块角度夹取模式每周期角度增量
 #define MYACTUATOR_WEAPON_MAX_SPEED    (MYACTUATOR_WEAPON_ANGLE_STEP * 1000U) // A4最大速度(dps)，在原基础上提升10倍
 
 #define CONTROL_TASK_PERIOD_MS     10U
@@ -241,8 +241,7 @@ void MotorControlTaskFunction(void *argument) {
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
-    uint8_t myactuator_zero_armed = 1;     // 脉塔写零点“上膛位”：1允许写一次，写完后置0，待ch7离开1再置1
-    int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.1°，3600=360°）
+    int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.1°，3600=360°，零点已预先设置）
     float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
     float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
     int16_t motor_target_speed[4];     // 四个电机的目标转速（dps）
@@ -277,13 +276,8 @@ void MotorControlTaskFunction(void *argument) {
         {
             int16_t ch1_val = RC_Receive_ch(1); // 摇杆通道：用于位置增量（超过死区才累加/累减）
             int16_t ch6_val = RC_Receive_ch(6); // 模式子通道：1=3508(ID6)控制，2=脉塔位置环控制
-            int16_t ch7_val = RC_Receive_ch(7); // 零点触发通道：为1时触发一次写零点（受armed锁存保护）
 
             weapon_ref_inited = 0;
-            if (ch7_val != 1) {
-                // ch7离开触发位后，重新允许下一次写零点
-                myactuator_zero_armed = 1;
-            }
 
             switch (ch6_val)
             {
@@ -303,27 +297,13 @@ void MotorControlTaskFunction(void *argument) {
                     break;
 
                 case 2:
-                    // 脉塔位置环：ch5=2且ch6=2时，若ch7=1且处于armed状态，仅写零点一次
+                    // 脉塔位置环：ch5=2且ch6=2时，仅按ch1增量修改目标角
                     cube_lift_ref_inited = 0;
-                    if ((ch7_val == 1) && myactuator_zero_armed) {
-                        CAN2_Send_MYACTUATOR_StopCmd();
-                        osDelay(2);
-                        CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
-                        osDelay(2);
-                        target_angle_MYACTUATOR = 0; // 软件目标与新零点对齐
-                        myactuator_zero_armed = 0;
-                    }
-
                     if(ch1_val > MYACTUATOR_WEAPON_CH1_DEADBAND){
                         target_angle_MYACTUATOR += MYACTUATOR_WEAPON_ANGLE_STEP;
                     } else if(ch1_val < -MYACTUATOR_WEAPON_CH1_DEADBAND){
                         target_angle_MYACTUATOR -= MYACTUATOR_WEAPON_ANGLE_STEP;
                     }
-
-                    CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
-                        target_angle_MYACTUATOR,
-                        (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
-                    );
                     break;
 
                 default:
@@ -381,6 +361,12 @@ void MotorControlTaskFunction(void *argument) {
             cube_lift_ref_inited = 0;
             weapon_ref_inited = 0;
         }
+
+        // 脉塔始终保持A4位置环（不因模式切换发送Stop）
+        CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
+            target_angle_MYACTUATOR,
+            (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
+        );
 
         // --------------------------
         // 步骤1：读取遥控器通道并映射为vx、vy、vw
