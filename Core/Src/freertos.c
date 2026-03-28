@@ -54,7 +54,6 @@
 #define MOTOR7_WEAPON_CH1_DEADBAND 20       // 武器模式CH1死区
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
-#define MYACTUATOR_WEAPON_CH1_DEADBAND 20       // 方块角度夹取模式CH1死区
 #define MYACTUATOR_WEAPON_ANGLE_STEP   30      // 方块角度夹取模式每周期角度增量
 #define MYACTUATOR_WEAPON_MAX_SPEED    (MYACTUATOR_WEAPON_ANGLE_STEP * 1000U) // A4最大速度(dps)，在原基础上提升10倍
 
@@ -299,9 +298,9 @@ void MotorControlTaskFunction(void *argument) {
                 case 2:
                     // 脉塔位置环：ch5=2且ch6=2时，仅按ch1增量修改目标角
                     cube_lift_ref_inited = 0;
-                    if(ch1_val > MYACTUATOR_WEAPON_CH1_DEADBAND){
+                    if(ch1_val > 0){
                         target_angle_MYACTUATOR += MYACTUATOR_WEAPON_ANGLE_STEP;
-                    } else if(ch1_val < -MYACTUATOR_WEAPON_CH1_DEADBAND){
+                    } else if(ch1_val < 0){
                         target_angle_MYACTUATOR -= MYACTUATOR_WEAPON_ANGLE_STEP;
                     }
                     break;

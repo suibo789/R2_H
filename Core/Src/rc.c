@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define RC_STICK_DEADBAND 20  // ch0~ch3摇杆统一死区，小于该值直接归零
+
 uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];
 volatile uint8_t remote_data_ready = 0;
 static volatile int16_t ch[10] = {0};
@@ -12,6 +14,14 @@ volatile uint8_t current_buf_idx = 0;  // 双缓冲索引（0或1），volatile�
 
 extern UART_HandleTypeDef huart2;
 extern DMA_HandleTypeDef hdma_usart2_rx;
+
+static int16_t RC_ApplyStickDeadband(int16_t value)
+{
+    if ((value > -RC_STICK_DEADBAND) && (value < RC_STICK_DEADBAND)) {
+        return 0;
+    }
+    return value;
+}
 
 void ELRS_UART2_Start(void)
 {
@@ -45,6 +55,11 @@ void ELRSDataProcess(const uint8_t *rdata)
 		ch[1]=ch[1]-992;
 		ch[2]=ch[2]-992;
 		ch[3]=ch[3]-992;
+
+        ch[0] = RC_ApplyStickDeadband(ch[0]);
+        ch[1] = RC_ApplyStickDeadband(ch[1]);
+        ch[2] = RC_ApplyStickDeadband(ch[2]);
+        ch[3] = RC_ApplyStickDeadband(ch[3]);
 		
 //191 1792 997	
 	
@@ -90,4 +105,3 @@ int16_t RC_Receive_ch(uint8_t num)
 
     return ch[num];
 }
-

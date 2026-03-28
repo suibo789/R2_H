@@ -205,7 +205,7 @@ void Motor3508_Send_All_Cmd(void) {
 }
 /**
  * @brief  脉塔电机的绝对位置发送函数
- * @note   angleControl为3600代表实际角度360°；maxSpeed为每秒转动度数：
+ * @note   angleControl为36000代表实际角度360°；maxSpeed为每秒转动度数：
  */
 void CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed)
 {
