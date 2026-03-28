@@ -54,8 +54,8 @@
 #define MOTOR7_WEAPON_CH1_DEADBAND 20       // 武器模式CH1死区
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
-#define MYACTUATOR_WEAPON_ANGLE_STEP   30      // 方块角度夹取模式每周期角度增量
-#define MYACTUATOR_WEAPON_MAX_SPEED    (MYACTUATOR_WEAPON_ANGLE_STEP * 1000U) // A4最大速度(dps)，在原基础上提升10倍
+#define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
+#define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
 
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
@@ -288,9 +288,9 @@ void MotorControlTaskFunction(void *argument) {
                         cube_lift_ref_inited = 1;
                     }
 
-                    if(ch1_val > MOTOR6_CH1_DEADBAND){
+                    if(ch1_val > 0){
                         target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
-                    } else if(ch1_val < -MOTOR6_CH1_DEADBAND){
+                    } else if(ch1_val < -0){
                         target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
                     }
                     break;
@@ -350,9 +350,9 @@ void MotorControlTaskFunction(void *argument) {
 
             {
                 int16_t ch1_val = RC_Receive_ch(1);
-                if(ch1_val > MOTOR7_WEAPON_CH1_DEADBAND){
+                if(ch1_val > 0){
                     target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
-                } else if(ch1_val < -MOTOR7_WEAPON_CH1_DEADBAND){
+                } else if(ch1_val < -0){
                     target_angleID7 -= MOTOR7_WEAPON_ANGLE_STEP;
                 }
             }
