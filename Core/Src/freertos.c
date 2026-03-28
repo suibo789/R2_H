@@ -240,6 +240,11 @@ void MotorControlTaskFunction(void *argument) {
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
+
+    uint8_t cyl_state_lift = 0;            // 模式1(升降)气缸记忆：0=缩回(RESET), 1=伸出(SET)
+    uint8_t cyl_state_cube = 0;            // 模式2(方块)气缸记忆：0=缩回(RESET), 1=伸出(SET)
+    uint8_t cyl_state_weapon = 0;          // 模式3(武器)气缸记忆：0=缩回(RESET), 1=伸出(SET)
+
     int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.1°，3600=360°，零点已预先设置）
     float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
     float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
@@ -260,16 +265,56 @@ void MotorControlTaskFunction(void *argument) {
             MODE = MODE_CUBE;
         }
 
+        // 气缸集中控制（与摇杆控制分开）：
+        // 1) ch4=1/3 只更新“当前模式”的气缸记忆状态
+        // 2) 实际输出时，只让当前模式对应的一个气缸生效
+        // 模式与引脚映射：ch5=1->PF1, ch5=2->PF0, ch5=3->PF2
+        {
+            int16_t ch4_val = RC_Receive_ch(4);
+            uint16_t current_mode_cyl_pin = GPIO_PIN_1; // ch5=1 -> PF1
+            uint8_t current_mode_cyl_state = 0;
+
+            if (MODE == MODE_CUBE) {
+                current_mode_cyl_pin = GPIO_PIN_0;      // ch5=2 -> PF0
+                // ch4 只改“方块模式”的记忆状态
+                if (ch4_val == 1) {
+                    cyl_state_cube = 0;
+                } else if (ch4_val == 3) {
+                    cyl_state_cube = 1;
+                }
+                current_mode_cyl_state = cyl_state_cube;
+            } else if (MODE == MODE_WEAPON) {
+                current_mode_cyl_pin = GPIO_PIN_2;      // ch5=3 -> PF2
+                // ch4 只改“武器模式”的记忆状态
+                if (ch4_val == 1) {
+                    cyl_state_weapon = 0;
+                } else if (ch4_val == 3) {
+                    cyl_state_weapon = 1;
+                }
+                current_mode_cyl_state = cyl_state_weapon;
+            } else if (MODE == MODE_LIFT_CONTROL) {
+                // ch4 只改“升降模式”的记忆状态
+                if (ch4_val == 1) {
+                    cyl_state_lift = 0;
+                } else if (ch4_val == 3) {
+                    cyl_state_lift = 1;
+                }
+                current_mode_cyl_state = cyl_state_lift;
+            }
+
+            // 先全关，再按当前模式的记忆状态只开一个
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2, GPIO_PIN_RESET);
+            if (current_mode_cyl_state == 1U) {
+                HAL_GPIO_WritePin(GPIOF, current_mode_cyl_pin, GPIO_PIN_SET);
+            }
+        }
+
+
+
         if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
         {
             cube_lift_ref_inited = 0;//脉塔状态判断值
             weapon_ref_inited = 0;
-            //上下伸缩气缸的配置
-            if(RC_Receive_ch(4) == 1){
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-            }else if(RC_Receive_ch(4) == 3){
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-            }
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
         {
@@ -308,40 +353,12 @@ void MotorControlTaskFunction(void *argument) {
                 default:
                     break;
             }
-              
-            // 两组两个的同步电机配置
-//          if(ch[7] == 1) {
-//              target_angleID9 += ANGLE_INCREMENT_PER_CYCLE;
-//              target_angleID10 -= ANGLE_INCREMENT_PER_CYCLE;//两个控制夹爪的电机镜像相反。
-//          } else if(ch[7] == 3) {
-//              target_angleID9 -= ANGLE_INCREMENT_PER_CYCLE;
-//              target_angleID10 += ANGLE_INCREMENT_PER_CYCLE;//两个控制夹爪的电机镜像相反。
-//          }
-//          
-//          if(ch[6] == 1) {
-//              target_angleID11 -= ANGLE_INCREMENT_PER_CYCLE;
-//              target_angleID12 += ANGLE_INCREMENT_PER_CYCLE;//两个控制夹爪的电机镜像相反。
-//          } else if(ch[6] == 3) {
-//              target_angleID11 += ANGLE_INCREMENT_PER_CYCLE;
-//              target_angleID12 -= ANGLE_INCREMENT_PER_CYCLE;//两个控制夹爪的电机镜像相反。
-//          }
 
-            //夹紧气缸的配置
-//          if(ch[8] == 3){
-//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);//PF0
-//          }else if(ch[9] == 3){
-//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
-//          }
-
-//          //前后伸缩气缸的配置
-//          if(ch[4] == 1){
-//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-//          }else if(ch[4] == 3){
-//              HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-//          }
         }
         else if(MODE == MODE_WEAPON) { // 夹取武器模式：ID7多圈位置环
             cube_lift_ref_inited = 0;
+
+
             if(weapon_ref_inited == 0){
                 // 进入武器模式时锁定当前角度，避免目标角突变
                 target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
@@ -430,13 +447,7 @@ void MotorControlTaskFunction(void *argument) {
         motor3508_group.motors[10].target_angle = target_angleID11;
         motor3508_group.motors[11].target_angle = target_angleID12;
 
-//      if(ch[5]==1){
-//          motor3508_group.motors[6].target_angle -=10000;
-//      }else if(ch[5]==3)motor3508_group.motors[6].target_angle +=10000;
-//      if(ch[6]==1){
-//          motor3508_group.motors[7].target_angle +=10000;
-//      }else if(ch[6]==3)motor3508_group.motors[7].target_angle -=10000;
-
+        
         // 5-12
         for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) {
             motor3508_group.motors[i].target_speed = 0;
