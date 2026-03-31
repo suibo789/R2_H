@@ -25,14 +25,28 @@ static int16_t RC_ApplyStickDeadband(int16_t value)
 
 void ELRS_UART2_Start(void)
 {
-// 先启用IDLE中断
-    __HAL_UART_ENABLE_IT(&huart2, UART_IT_IDLE);
-    
-    // 然后启动DMA接收
-    if (HAL_UART_Receive_DMA(&huart2, elrs_rx_buffer[current_buf_idx], ELRS_FRAME_LENGTH) != HAL_OK) {
+    current_buf_idx = 0U;
+    memset(elrs_rx_buffer, 0, sizeof(elrs_rx_buffer));
+
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart2, elrs_rx_buffer[current_buf_idx], ELRS_FRAME_LENGTH) != HAL_OK) {
         Error_Handler();
     }
-//    printf("ELRS UART2 DMA 双缓冲启动成功\n");
+    __HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
+}
+
+void ELRS_UART2_RxEventHandler(uint16_t size)
+{
+    if ((size > 4U) && (size <= ELRS_FRAME_LENGTH)) {
+        ELRSDataProcess(elrs_rx_buffer[current_buf_idx]);
+    }
+
+    current_buf_idx ^= 1U;
+
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart2, elrs_rx_buffer[current_buf_idx], ELRS_FRAME_LENGTH) != HAL_OK) {
+        Error_Handler();
+        return;
+    }
+    __HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
 }
 void ELRSDataProcess(const uint8_t *rdata)
 {
@@ -95,7 +109,7 @@ void ELRSDataProcess(const uint8_t *rdata)
 //      printf("ELRS数据解析成功 - CH0:%d\n", ch[0]);  // 调试输出
 
 }
-
+/*获取通道值函数*/
 int16_t RC_Receive_ch(uint8_t num)
 {
     if (num > 9)

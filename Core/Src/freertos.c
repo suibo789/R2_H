@@ -61,6 +61,12 @@
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
 
+//夹取武器电机的位置环控制角度
+// 填入手动测出来的两个目标位置的 total_ecd 值
+#define ID7_TARGET_ECD_Y     151916     // 对接时的 total_ecd
+#define ID7_TARGET_ECD_X     0          // 初始时的 total_ecd
+
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -375,6 +381,7 @@ void MotorControlTaskFunction(void *argument) {
             if(weapon_ref_inited == 0){
                 // 进入武器模式时锁定当前角度，避免目标角突变
                 target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
+                
                 weapon_ref_inited = 1;
             }
 

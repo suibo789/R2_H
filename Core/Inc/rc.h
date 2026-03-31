@@ -12,6 +12,7 @@ extern volatile uint8_t current_buf_idx;
 
 // Function declarations
 void ELRS_UART2_Start(void);
+void ELRS_UART2_RxEventHandler(uint16_t size);
 void ELRSDataProcess(const uint8_t *rdata);
 void Channel_optimization(int16_t *value);
 int16_t RC_Receive_ch(uint8_t num);

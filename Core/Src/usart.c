@@ -19,10 +19,15 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "usart.h"
+#include "rc.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 /* USER CODE BEGIN 0 */
+static uint8_t usart3_accum_buf[64];
+static uint16_t usart3_accum_len = 0U;
+
+static void USART3_RxEventHandler(uint16_t size);
 
 /* USER CODE END 0 */
 
@@ -97,7 +102,7 @@ void MX_USART2_UART_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN USART2_Init 2 */
-  __HAL_UART_ENABLE_IT(&huart2, UART_IT_IDLE);
+  /* ReceiveToIdle DMA will enable IDLE interrupt when reception starts. */
   /* USER CODE END USART2_Init 2 */
 }
 
@@ -353,18 +358,85 @@ void ProcessReceivedData(void)
 // USART3 启动DMA接收（需要在main.c或初始化后调用）
 void USART3_Start_DMA_Receive(void)
 {
-    // 清空接收缓冲区（仅首次启动时）
+    usart3_current_buffer = 0U;
+    usart3_accum_len = 0U;
+    usart3_total_rx_len = 0U;
+    usart3_rx_flag = 0U;
+
     memset(usart3_rx_buffer, 0, USART3_FRAME_LENGTH);
+    memset(usart3_rx_buffer2, 0, USART3_FRAME_LENGTH);
+    memset(usart3_accum_buf, 0, sizeof(usart3_accum_buf));
 
-    // 先启动DMA接收
-    HAL_StatusTypeDef status = HAL_UART_Receive_DMA(&huart3, usart3_rx_buffer, USART3_FRAME_LENGTH);
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart3, usart3_rx_buffer, USART3_FRAME_LENGTH) != HAL_OK) {
+        printf("[USART3 DMA] ERROR: HAL_UARTEx_ReceiveToIdle_DMA failed!\r\n");
+        return;
+    }
+    __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
+}
 
-    if (status != HAL_OK) {
-        printf("[USART3 DMA] ERROR: HAL_UART_Receive_DMA failed!\r\n");
+static void USART3_RxEventHandler(uint16_t size)
+{
+    uint8_t *current_dma_buf = (usart3_current_buffer == 0U) ? usart3_rx_buffer : usart3_rx_buffer2;
+
+    usart3_rx_len = size;
+    usart3_rx_flag = 1U;
+
+    if ((size > 0U) && (size <= USART3_FRAME_LENGTH)) {
+        if (!((size == 1U) && (usart3_accum_len == 0U) &&
+              (current_dma_buf[0] >= '0') && (current_dma_buf[0] <= '9'))) {
+            if ((usart3_accum_len + size) <= sizeof(usart3_accum_buf)) {
+                memcpy(&usart3_accum_buf[usart3_accum_len], current_dma_buf, size);
+                usart3_accum_len += size;
+            } else {
+                usart3_accum_len = 0U;
+                memset(usart3_accum_buf, 0, sizeof(usart3_accum_buf));
+            }
+        }
     }
 
-    // DMA启动后再启用IDLE中断（顺序很重要！）
-    __HAL_UART_ENABLE_IT(&huart3, UART_IT_IDLE);
+    uint16_t newline_pos = 0xFFFFU;
+    for (uint16_t i = 0U; i < usart3_accum_len; i++) {
+        if (usart3_accum_buf[i] == 0x0AU) {
+            newline_pos = i;
+            break;
+        }
+    }
+
+    if (newline_pos != 0xFFFFU) {
+        TinyF_Parse_Frame(usart3_accum_buf, usart3_accum_len);
+
+        uint16_t remaining_len = usart3_accum_len - newline_pos - 1U;
+        if (remaining_len > 0U) {
+            memmove(usart3_accum_buf, &usart3_accum_buf[newline_pos + 1U], remaining_len);
+        }
+        usart3_accum_len = remaining_len;
+    }
+
+    usart3_total_rx_len = usart3_accum_len;
+
+    usart3_current_buffer ^= 1U;
+    uint8_t *next_dma_buf = (usart3_current_buffer == 0U) ? usart3_rx_buffer : usart3_rx_buffer2;
+    memset(next_dma_buf, 0, USART3_FRAME_LENGTH);
+
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart3, next_dma_buf, USART3_FRAME_LENGTH) != HAL_OK) {
+        Error_Handler();
+        return;
+    }
+    __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
+}
+
+void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
+{
+    HAL_UART_RxEventTypeTypeDef event_type = HAL_UARTEx_GetRxEventType(huart);
+    if (event_type == HAL_UART_RXEVENT_HT) {
+        return;
+    }
+
+    if (huart->Instance == USART2) {
+        ELRS_UART2_RxEventHandler(Size);
+    } else if (huart->Instance == USART3) {
+        USART3_RxEventHandler(Size);
+    }
 }
 
 // USART3 重新初始化并改变波特率（用于测试不同波特率）
@@ -494,4 +566,3 @@ void TinyF_Parse_Frame(uint8_t *data, uint16_t len)
 }
 /* USER CODE END 1 */
 /* USER CODE END 1 */
-
