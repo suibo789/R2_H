@@ -91,6 +91,12 @@ typedef enum {
 } SystemMode;
 SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
 
+typedef enum {
+    CH4_EDGE_NONE = 0,
+    CH4_EDGE_1_TO_3,
+    CH4_EDGE_3_TO_1
+} Ch4Edge;
+
 /* USER CODE END Variables */
 
 /* Definitions for MotorControlTask */
@@ -118,6 +124,7 @@ const osThreadAttr_t SystemMonitorTask_attributes = {
 };
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+static Ch4Edge Ch4_EdgeDetect_Update(int16_t ch4_now);
 
 /* USER CODE END FunctionPrototypes */
 
@@ -209,6 +216,22 @@ void ModeChangeTaskFunction(void *argument) {
         osDelay(COMM_TASK_PERIOD_MS);
     }
 }
+
+static Ch4Edge Ch4_EdgeDetect_Update(int16_t ch4_now)
+{
+    static int16_t ch4_last = 0;
+    Ch4Edge edge = CH4_EDGE_NONE;
+
+    if ((ch4_last == 1) && (ch4_now == 3)) {
+        edge = CH4_EDGE_1_TO_3;
+    } else if ((ch4_last == 3) && (ch4_now == 1)) {
+        edge = CH4_EDGE_3_TO_1;
+    }
+
+    ch4_last = ch4_now;
+    return edge;
+}
+
 /* USER CODE BEGIN MotorControlTaskFunction */
 /**
   * @brief  Function implementing the MotorControlTask thread.
@@ -241,9 +264,7 @@ void MotorControlTaskFunction(void *argument) {
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
 
-    uint8_t cyl_state_lift = 0;            // 模式1(升降)气缸记忆：0=缩回(RESET), 1=伸出(SET)
-    uint8_t cyl_state_cube = 0;            // 模式2(方块)气缸记忆：0=缩回(RESET), 1=伸出(SET)
-    uint8_t cyl_state_weapon = 0;          // 模式3(武器)气缸记忆：0=缩回(RESET), 1=伸出(SET)
+
 
     int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.1°，3600=360°，零点已预先设置）
     float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
@@ -265,48 +286,40 @@ void MotorControlTaskFunction(void *argument) {
             MODE = MODE_CUBE;
         }
 
-        // 气缸集中控制（与摇杆控制分开）：
-        // 1) ch4=1/3 只更新“当前模式”的气缸记忆状态
-        // 2) 实际输出时，只让当前模式对应的一个气缸生效
+        // 气缸集中控制：
+        // 1) ch4 仅在 1<->3 边沿变化时更新“当前模式”的气缸记忆状态
         // 模式与引脚映射：ch5=1->PF1, ch5=2->PF0, ch5=3->PF2
         {
             int16_t ch4_val = RC_Receive_ch(4);
-            uint16_t current_mode_cyl_pin = GPIO_PIN_1; // ch5=1 -> PF1
-            uint8_t current_mode_cyl_state = 0;
+            Ch4Edge ch4_edge = Ch4_EdgeDetect_Update(ch4_val);
+
 
             if (MODE == MODE_CUBE) {
-                current_mode_cyl_pin = GPIO_PIN_0;      // ch5=2 -> PF0
-                // ch4 只改“方块模式”的记忆状态
-                if (ch4_val == 1) {
-                    cyl_state_cube = 0;
-                } else if (ch4_val == 3) {
-                    cyl_state_cube = 1;
+                // ch5=2 -> PF0
+                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
+                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
                 }
-                current_mode_cyl_state = cyl_state_cube;
+                
             } else if (MODE == MODE_WEAPON) {
-                current_mode_cyl_pin = GPIO_PIN_2;      // ch5=3 -> PF2
-                // ch4 只改“武器模式”的记忆状态
-                if (ch4_val == 1) {
-                    cyl_state_weapon = 0;
-                } else if (ch4_val == 3) {
-                    cyl_state_weapon = 1;
+                // ch5=3 -> PF2
+                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_SET);
+                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_RESET);
                 }
-                current_mode_cyl_state = cyl_state_weapon;
+                
             } else if (MODE == MODE_LIFT_CONTROL) {
-                // ch4 只改“升降模式”的记忆状态
-                if (ch4_val == 1) {
-                    cyl_state_lift = 0;
-                } else if (ch4_val == 3) {
-                    cyl_state_lift = 1;
+                // ch5=1 -> PF1
+                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
+                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
                 }
-                current_mode_cyl_state = cyl_state_lift;
+                
             }
 
-            // 先全关，再按当前模式的记忆状态只开一个
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2, GPIO_PIN_RESET);
-            if (current_mode_cyl_state == 1U) {
-                HAL_GPIO_WritePin(GPIOF, current_mode_cyl_pin, GPIO_PIN_SET);
-            }
         }
 
 
