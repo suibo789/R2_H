@@ -1,7 +1,7 @@
 {
     "configurations": [
         {
-            "name": "test_999",
+            "name": "R2_H",
             "includePath": [
                 "c:\\Users\\随波\\Desktop\\R2_H\\Core\\Inc",
                 "c:\\Users\\随波\\Desktop\\R2_H\\Drivers\\STM32F4xx_HAL_Driver\\Inc",
@@ -11,7 +11,7 @@
                 "c:\\Users\\随波\\Desktop\\R2_H\\Middlewares\\Third_Party\\FreeRTOS\\Source\\portable\\RVDS\\ARM_CM4F",
                 "c:\\Users\\随波\\Desktop\\R2_H\\Drivers\\CMSIS\\Device\\ST\\STM32F4xx\\Include",
                 "c:\\Users\\随波\\Desktop\\R2_H\\Drivers\\CMSIS\\Include",
-                "c:\\Users\\随波\\Desktop\\R2_H\\MDK-ARM\\test_999",
+                "c:\\Users\\随波\\Desktop\\R2_H\\MDK-ARM\\R2_H",
                 "E:\\MDK\\ARM\\ARMCC\\include",
                 "E:\\MDK\\ARM\\ARMCC\\include\\rw",
                 "c:\\Users\\随波\\Desktop\\R2_H\\MDK-ARM",

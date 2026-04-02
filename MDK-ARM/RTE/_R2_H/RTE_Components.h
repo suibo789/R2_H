@@ -3,8 +3,8 @@
  * Auto generated Run-Time-Environment Configuration File
  *      *** Do not modify ! ***
  *
- * Project: 'test_999' 
- * Target:  'test_999' 
+ * Project: 'R2_H' 
+ * Target:  'R2_H' 
  */
 
 #ifndef RTE_COMPONENTS_H
