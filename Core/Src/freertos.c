@@ -39,6 +39,7 @@
 #include "can.h"
 #include "string.h"
 #include "usart.h"
+#include "auto_control.h"
 #include "W5500_USER.h"  // 添加W5500头文件
 
 /* USER CODE END Includes */
@@ -97,12 +98,6 @@ typedef enum {
 } SystemMode;
 SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
 
-typedef enum {
-    CH4_EDGE_NONE = 0,
-    CH4_EDGE_1_TO_3,
-    CH4_EDGE_3_TO_1
-} Ch4Edge;
-
 /* USER CODE END Variables */
 
 /* Definitions for MotorControlTask */
@@ -130,8 +125,6 @@ const osThreadAttr_t SystemMonitorTask_attributes = {
 };
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
-static Ch4Edge Ch4_EdgeDetect_Update(int16_t ch4_now);
-
 /* USER CODE END FunctionPrototypes */
 
 void ModeChangeTaskFunction(void *argument);
@@ -223,21 +216,6 @@ void ModeChangeTaskFunction(void *argument) {
     }
 }
 
-static Ch4Edge Ch4_EdgeDetect_Update(int16_t ch4_now)
-{
-    static int16_t ch4_last = 0;
-    Ch4Edge edge = CH4_EDGE_NONE;
-
-    if ((ch4_last == 1) && (ch4_now == 3)) {
-        edge = CH4_EDGE_1_TO_3;
-    } else if ((ch4_last == 3) && (ch4_now == 1)) {
-        edge = CH4_EDGE_3_TO_1;
-    }
-
-    ch4_last = ch4_now;
-    return edge;
-}
-
 /* USER CODE BEGIN MotorControlTaskFunction */
 /**
   * @brief  Function implementing the MotorControlTask thread.
@@ -297,30 +275,30 @@ void MotorControlTaskFunction(void *argument) {
         // 模式与引脚映射：ch5=1->PF1, ch5=2->PF0, ch5=3->PF2
         {
             int16_t ch4_val = RC_Receive_ch(4);
-            Ch4Edge ch4_edge = Ch4_EdgeDetect_Update(ch4_val);
+            uint8_t ch4_edge = AutoControl_ChannelEdgeDetect_Update(4U, ch4_val);
 
 
             if (MODE == MODE_CUBE) {
                 // ch5=2 -> PF0
-                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
-                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
                 }
                 
             } else if (MODE == MODE_WEAPON) {
                 // ch5=3 -> PF2
-                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_SET);
-                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_RESET);
                 }
                 
             } else if (MODE == MODE_LIFT_CONTROL) {
                 // ch5=1 -> PF1
-                if (ch4_edge == CH4_EDGE_1_TO_3) {
+                if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
-                } else if (ch4_edge == CH4_EDGE_3_TO_1) {
+                } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
                 }
                 
@@ -334,6 +312,11 @@ void MotorControlTaskFunction(void *argument) {
         {
             cube_lift_ref_inited = 0;//脉塔状态判断值
             weapon_ref_inited = 0;
+            int16_t ch7_val = RC_Receive_ch(7);
+            uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
+            if (ch7_edge == AUTO_EDGE_RISING) {
+                AutoControl_RunLiftUntilHeightDrop();
+            }
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
         {
@@ -397,7 +380,6 @@ void MotorControlTaskFunction(void *argument) {
             cube_lift_ref_inited = 0;
             weapon_ref_inited = 0;
         }
-
         // 脉塔始终保持A4位置环（不因模式切换发送Stop）
         CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
             target_angle_MYACTUATOR,
@@ -448,7 +430,7 @@ void MotorControlTaskFunction(void *argument) {
         motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
 
         // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
-        if (MODE == MODE_LIFT_CONTROL) {
+/*         if (MODE == MODE_LIFT_CONTROL) {
             int16_t ch1_val = RC_Receive_ch(1);
             int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
             if (m5_target > 5000) m5_target = 5000;
@@ -456,7 +438,7 @@ void MotorControlTaskFunction(void *argument) {
             motor3508_group.motors[4].target_speed = m5_target;  // ID5
         } else {
             motor3508_group.motors[4].target_speed = 0;
-        }
+        } */
 
         // ID6-ID12角度控制
         motor3508_group.motors[5].target_angle = target_angleID6;
