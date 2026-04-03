@@ -9,6 +9,10 @@
 extern volatile uint8_t remote_data_ready;
 extern uint8_t elrs_rx_buffer[2][ELRS_FRAME_LENGTH];  // One of the double buffers
 extern volatile uint8_t current_buf_idx;
+extern volatile uint32_t elrs_rx_event_cnt;
+extern volatile uint32_t elrs_rx_bytes_cnt;
+extern volatile uint32_t elrs_frame_ok_cnt;
+extern volatile uint32_t elrs_frame_fail_cnt;
 
 // Function declarations
 void ELRS_UART2_Start(void);
