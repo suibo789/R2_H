@@ -172,7 +172,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     */
     GPIO_InitStruct.Pin = GPIO_PIN_2|GPIO_PIN_3;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
-    GPIO_InitStruct.Pull = GPIO_NOPULL;
+    GPIO_InitStruct.Pull = GPIO_PULLUP;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
     GPIO_InitStruct.Alternate = GPIO_AF7_USART2;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -436,6 +436,31 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
         ELRS_UART2_RxEventHandler(Size);
     } else if (huart->Instance == USART3) {
         USART3_RxEventHandler(Size);
+    }
+}
+
+/*
+ * USART2 (ELRS) 错误恢复：
+ * 当 DMA 接收遇到 ORE/FE/NE 等错误时，HAL 会中止当前接收流程。
+ * 这里做最小恢复处理：清错误标志并重新启动 ReceiveToIdle DMA。
+ */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART2) {
+        (void)HAL_UART_DMAStop(huart);
+
+        __HAL_UART_CLEAR_OREFLAG(huart);
+        __HAL_UART_CLEAR_NEFLAG(huart);
+        __HAL_UART_CLEAR_FEFLAG(huart);
+        __HAL_UART_CLEAR_PEFLAG(huart);
+
+        huart->ErrorCode = HAL_UART_ERROR_NONE;
+        huart->RxState = HAL_UART_STATE_READY;
+
+        current_buf_idx = 0U;
+        if (HAL_UARTEx_ReceiveToIdle_DMA(&huart2, elrs_rx_buffer[current_buf_idx], ELRS_FRAME_LENGTH) == HAL_OK) {
+            __HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
+        }
     }
 }
 

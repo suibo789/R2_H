@@ -38,6 +38,18 @@ unsigned char Rx_Buffer[2048];	//端口接收数据缓冲区
 unsigned char Tx_Buffer[2048];	//端口发送数据缓冲区 
 
 unsigned char W5500_Interrupt;	//W5500中断标志(0:无中断,1:有中断)
+unsigned char W5500_Present = FALSE; // W5500芯片在线标志
+
+/* 前置声明：用于芯片在线检测 */
+unsigned char Read_W5500_1Byte(unsigned short reg);
+
+/* 通过版本寄存器判断芯片是否真实在线（W5500 VERR 固定为 0x04） */
+static unsigned char W5500_IsChipPresent(void)
+{
+    uint8_t ver1 = Read_W5500_1Byte(VERR);
+    uint8_t ver2 = Read_W5500_1Byte(VERR);
+    return (unsigned char)((ver1 == 0x04U) && (ver2 == 0x04U));
+}
 
 /*******************************************************************************
 * 函数名  : W5500_GPIO_Configuration
@@ -523,12 +535,19 @@ void W5500_Hardware_Reset(void)
     Delay(50);
     HAL_GPIO_WritePin(W5500_RST_PORT, W5500_RST, GPIO_PIN_SET); //复位引脚拉高
     Delay(200);
-    
+
+    /* 先判芯片在不在线：不在线时直接跳过，避免误判“连接成功” */
+    W5500_Present = W5500_IsChipPresent();
+    if (W5500_Present == FALSE) {
+        printf("未检测到W5500芯片，跳过以太网初始化\n");
+        return;
+    }
+
     // 添加超时等待，最多等待3秒
-    uint32_t timeout = 1000; // 3秒超时
+    uint32_t timeout = 3000U;
     uint32_t start_time = HAL_GetTick();
     
-    while((Read_W5500_1Byte(PHYCFGR) & LINK) == 0) {
+    while((Read_W5500_1Byte(PHYCFGR) & LINK) == 0U) {
         if (HAL_GetTick() - start_time > timeout) {
             printf("警告：W5500以太网连接超时！请检查网线连接。\n");
             printf("继续启动系统...\n");
@@ -537,7 +556,7 @@ void W5500_Hardware_Reset(void)
         Delay(10); // 稍微延时一下，避免过于频繁读取
     }
     
-    if ((Read_W5500_1Byte(PHYCFGR) & LINK) != 0) {
+    if ((Read_W5500_1Byte(PHYCFGR) & LINK) != 0U) {
         printf("W5500以太网连接成功\n");
     }
 }
@@ -608,6 +627,10 @@ void W5500_Init(void)
 *******************************************************************************/
 unsigned char Detect_Gateway(void)
 {
+    if (W5500_Present == FALSE) {
+        return FALSE;
+    }
+
 	unsigned char ip_adde[4];
 	ip_adde[0] = IP_Addr[0] + 1;
 	ip_adde[1] = IP_Addr[1] + 1;
@@ -628,22 +651,39 @@ unsigned char Detect_Gateway(void)
 
 	Write_W5500_SOCK_1Byte(0, Sn_CR, CONNECT); //设置Socket为Connect模式						
 
+    uint32_t start_time = HAL_GetTick();
+
 	do
 	{
 		uint8_t j = 0;
+        uint8_t dhar[6];
+        uint8_t all_ff = 1U;
+        uint8_t all_00 = 1U;
 		j = Read_W5500_SOCK_1Byte(0, Sn_IR); //读取Socket0中断标志寄存器
 		if(j != 0)
 			Write_W5500_SOCK_1Byte(0, Sn_IR, j);
 		Delay(5); //延时5ms 
+
+        if ((HAL_GetTick() - start_time) > 1000U) {
+            Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE); //关闭Socket
+            return FALSE;
+        }
+
 		if((j & IR_TIMEOUT) == IR_TIMEOUT)
 		{
 			return FALSE;	
 		}
-		else if(Read_W5500_SOCK_1Byte(0, Sn_DHAR) != 0xff)
-		{
-			Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE); //关闭Socket
-			return TRUE;							
-		}
+
+        /* DHAR 必须不是全 0xFF 也不是全 0x00，才认为网关MAC解析成功 */
+        for (uint8_t idx = 0U; idx < 6U; idx++) {
+            dhar[idx] = Read_W5500_SOCK_1Byte(0, (uint16_t)(Sn_DHAR + idx));
+            if (dhar[idx] != 0xFFU) all_ff = 0U;
+            if (dhar[idx] != 0x00U) all_00 = 0U;
+        }
+        if ((all_ff == 0U) && (all_00 == 0U)) {
+            Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE); //关闭Socket
+            return TRUE;
+        }
 	} while(1);
 }
 

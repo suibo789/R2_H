@@ -251,6 +251,7 @@ extern unsigned char Rx_Buffer[2048];		//端口接收数据缓冲区
 extern unsigned char Tx_Buffer[2048];		//端口发送数据缓冲区 
 
 extern unsigned char W5500_Interrupt;		//W5500中断标志(0:无中断,1:有中断)
+extern unsigned char W5500_Present;       //W5500芯片在线标志(0:不在线,1:在线)
 typedef unsigned char SOCKET;						//自定义端口号数据类型
 extern void Error_Handler(void);  // 添加Error_Handler声明
 extern void SPI1_Send_Byte(unsigned char dat);

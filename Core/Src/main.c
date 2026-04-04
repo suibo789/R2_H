@@ -108,13 +108,11 @@ int main(void)
   /* USER CODE BEGIN 2 */
 //
 
-  // 在你的时钟初始化函数或main函数开始处添加
   __HAL_RCC_TIM2_CLK_ENABLE();
   // PID初始化
   Motor3508_PID_Init();
   ELRS_UART2_Start();
 
-  //W5500初始化（暂时禁用，因为未连接网口模块导致超时重启）
    System_Initialization();  // 初始化GPIO、SPI、定时器等
    Load_Net_Parameters_Server();  // 加载服务器模式网络参数
    W5500_Hardware_Reset();  // 硬件复位W5500

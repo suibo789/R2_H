@@ -50,9 +50,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define MOTOR6_CH1_DEADBAND       20        // 方块模式CH1死区
 #define MOTOR6_CUBE_ANGLE_STEP    62        // 每周期角度增量
-#define MOTOR7_WEAPON_CH1_DEADBAND 20       // 武器模式CH1死区
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
 #define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
@@ -133,10 +131,16 @@ void SystemMonitorTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
-  * @brief  FreeRTOS initialization
+  * @brief  FreeRTOS 初始化函数
   * @param  None
   * @retval None
   */
+/*
+ * FreeRTOS 初始化说明：
+ * 1) ModeChangeTask      通信/W5500相关处理
+ * 2) MotorControlTask    运动与执行机构控制主循环
+ * 3) SystemMonitorTask   调试监控串口输出
+ */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
 
@@ -179,14 +183,24 @@ void MX_FREERTOS_Init(void) {
 //174   1811
 /* USER CODE BEGIN ModeChangeTaskFunction */
 /**
-  * @brief  Function implementing the ModeChangeTask thread.
-  * @param  argument: Not used
+  * @brief  通信线程入口函数（ModeChangeTask）
+  * @param  argument: 未使用
   * @retval None
   */
 /* USER CODE END Header_ModeChangeTaskFunction */
+/*
+ * 通信任务线程（CommTask）
+ * 作用：
+ * 1) 维护 W5500 Socket 状态
+ * 2) 处理中断标志并转发收到的数据
+ * 3) 周期性发送字符串（调试/连通性确认）
+ */
 void ModeChangeTaskFunction(void *argument) {
+    /* 通信任务主循环：固定周期轮询 */
     for(;;) {
-        // W5500相关功能迁移到通信任务中
+        if (W5500_Present)
+        {
+
         W5500_Socket_Set();                                            // W5500端口初始化配置
 
         W5500_Interrupt_Process();                                     // W5500中断处理程序框架
@@ -211,6 +225,7 @@ void ModeChangeTaskFunction(void *argument) {
             }
             W5500_Send_Delay_Counter = 0;
         }
+        }
 
         osDelay(COMM_TASK_PERIOD_MS);
     }
@@ -218,11 +233,20 @@ void ModeChangeTaskFunction(void *argument) {
 
 /* USER CODE BEGIN MotorControlTaskFunction */
 /**
-  * @brief  Function implementing the MotorControlTask thread.
-  * @param  argument: Not used
+  * @brief  电机控制线程入口函数（MotorControlTask）
+  * @param  argument: 未使用
   * @retval None
   */
 /* USER CODE END Header_MotorControlTaskFunction */
+/*
+ * 电机控制主线程（ControlTask）
+ * 每个周期执行顺序：
+ * 1) 读取遥控器并更新模式
+ * 2) 根据模式更新 电机和气缸的控制
+ * 3) 计算底盘四轮目标速度（ID1~ID4）
+ * 4) 写入 ID6~ID12 的目标角度
+ * 5) 执行 3508 级联控制（角度环->速度环）
+ */
 void MotorControlTaskFunction(void *argument) {
     // 1. 底盘物理参数（根据实际机械结构填写，单位：m）
   #define WHEEL_RADIUS   0.076f   // 轮子半径
@@ -255,7 +279,9 @@ void MotorControlTaskFunction(void *argument) {
     float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
     int16_t motor_target_speed[4];     // 四个电机的目标转速（dps）
     
+    /* 控制主循环 */
     for(;;) {
+        /* Step 1: 模式选择（ch5） */
         // 模式切换集中到控制任务中处理
         if (RC_Receive_ch(5) == 1)
         {
@@ -274,6 +300,7 @@ void MotorControlTaskFunction(void *argument) {
         // 1) ch4 仅在 1<->3 边沿变化时更新“当前模式”的气缸记忆状态
         // 模式与引脚映射：ch5=1->PF1, ch5=2->PF0, ch5=3->PF2
         {
+            /* Step 2: 气缸控制（ch4边沿触发，不同模式映射不同引脚） */
             int16_t ch4_val = RC_Receive_ch(4);
             uint8_t ch4_edge = AutoControl_ChannelEdgeDetect_Update(4U, ch4_val);
 
@@ -312,6 +339,7 @@ void MotorControlTaskFunction(void *argument) {
         {
             cube_lift_ref_inited = 0;//脉塔状态判断值
             weapon_ref_inited = 0;
+            /* Step 3: 执行机构目标更新（ID6/ID7/脉塔） */
             int16_t ch7_val = RC_Receive_ch(7);
             uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
             if (ch7_edge == AUTO_EDGE_RISING) {
@@ -371,9 +399,9 @@ void MotorControlTaskFunction(void *argument) {
             {
                 int16_t ch1_val = RC_Receive_ch(1);
                 if(ch1_val > 0){
-                    target_angleID7 += MOTOR7_WEAPON_ANGLE_STEP;
+                    target_angleID7 = ID7_TARGET_ECD_Y;
                 } else if(ch1_val < -0){
-                    target_angleID7 -= MOTOR7_WEAPON_ANGLE_STEP;
+                    target_angleID7 = 0;
                 }
             }
         }else{
@@ -468,6 +496,13 @@ void MotorControlTaskFunction(void *argument) {
 
 /* USER CODE END Application */
 
+/*
+ * 系统监控线程（MonitorTask）
+ * 作用：
+ * 1) 周期打印遥控器通道值
+ * 2) 周期打印 TinyF 测距与置信度
+ * 3) 后续在这里我可能会增加一些保护电机的措施
+ */
 void SystemMonitorTaskFunction(void *argument)
 {
 	/////////////////////////
@@ -477,9 +512,10 @@ void SystemMonitorTaskFunction(void *argument)
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
-      printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF:%umm,%u%%\r\n",
-             RC_Receive_ch(0), RC_Receive_ch(1), RC_Receive_ch(2), RC_Receive_ch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf_distance, tinyf_confidence);
-
+/*     printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF:%umm,%u%%\r\n",
+    RC_Receive_ch(0), RC_Receive_ch(1), RC_Receive_ch(2), RC_Receive_ch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf_distance, tinyf_confidence);
+ */
+  printf("%d\r\n", motor3508_group.motors[6].total_ecd);
       osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */

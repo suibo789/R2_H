@@ -107,9 +107,14 @@ void Delay(unsigned int d)
 *******************************************************************************/
 void W5500_Initialization(void)
 {
+    if (W5500_Present == FALSE) {
+        return;
+    }
+
 	W5500_Init();				//初始化W5500寄存器函数
-	Detect_Gateway();		//检查网关服务器 
-	Socket_Init(0);			//指定Socket(0~7)初始化,初始化端口0
+	if (Detect_Gateway() == TRUE) {
+	    Socket_Init(0);			//指定Socket(0~7)初始化,初始化端口0
+	}
 }
 
 /*******************************************************************************
