@@ -337,6 +337,7 @@ void MotorControlTaskFunction(void *argument) {
 
         if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
         {
+            //上楼梯半自动化流程
             cube_lift_ref_inited = 0;//脉塔状态判断值
             weapon_ref_inited = 0;
             /* Step 3: 执行机构目标更新（ID6/ID7/脉塔） */

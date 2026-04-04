@@ -368,9 +368,9 @@ void ELRSDataProcess(const uint8_t *rdata)
     }
 
     if (ch[7] == 191) {
-        ch[7] = 0;
-    } else if (ch[7] == 1792) {
         ch[7] = 1;
+    } else if (ch[7] == 1792) {
+        ch[7] = 3;
     }
 
     if (ch[8] == 191) {
