@@ -23,13 +23,17 @@ typedef enum
 /*
  * 单通道边沿检测封装：
  * 输入：
- *   ch_id  = 4 或 7（只支持这两个通道）
+ *   ch_id  = 4 或 7（仅支持这两个通道）
  *   ch_now = 当前通道值
  * 输出：
  *   0 = 不变，1 = 上升沿，2 = 下降沿
  */
 uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now);
 
+/* 自动下楼流程 */
+void AutoControl_RunDownstairs(void);
+
+/* 自动抬升流程 */
 void AutoControl_RunLiftUntilHeightDrop(void);
 
 #ifdef __cplusplus

@@ -5,12 +5,12 @@
 #include "usart.h"
 
 /*
- * Auto lift sequence parameters (adjust for your machine).
+ * 自动控制参数（可按实机调整）
  */
-#define AUTO_HEIGHT_START_MM        250U   /* Arm drop detection after height >= this value */
-#define AUTO_HEIGHT_END_MM          75U    /* Stop condition when height <= this value */
-#define AUTO_ID5_HALF_NEG_SPEED     (-2500) /* ID5 negative half speed */
-#define AUTO_POLL_DELAY_MS          10U     /* Height polling period */
+#define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
+#define AUTO_HEIGHT_END_MM          75U      /* 高度下阈值（mm） */
+#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
+#define AUTO_POLL_DELAY_MS          10U      /* 轮询周期（ms） */
 
 /*
  * 内部单通道边沿检测：
@@ -57,23 +57,23 @@ uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
 }
 
 /*
- * @brief Auto lift action:
- *        1) Set lift cylinder to 1 (PF1)
- *        2) Run ID5 at negative half speed
- *        3) Wait until tinyf_distance drops from start threshold to end threshold
- *        4) Set lift cylinder to 0 and stop ID5
+ * @brief 自动抬升动作：
+ *        1) 将升降气缸置 1（PF1）
+ *        2) 让 ID5 以负向半速运行
+ *        3) 等待 tinyf_distance 从起始阈值下降到结束阈值
+ *        4) 将升降气缸置 0，并停止 ID5
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
 {
     uint8_t started_drop_detect = 0U;
 
-    /* 1) Enable lift cylinder */
+    /* 1) 打开升降气缸 */
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
 
-    /* 2) ID5 negative half speed */
+    /* 2) ID5 负向半速运行 */
     motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
 
-    /* 3) Wait for height drop from start to end threshold */
+    /* 3) 等待高度从起始阈值下降到结束阈值 */
     while (1)
     {
         uint16_t height_mm = tinyf_distance;
@@ -93,16 +93,77 @@ void AutoControl_RunLiftUntilHeightDrop(void)
             }
         }
 
-        /* Keep motor control output running while waiting in this routine. */
+        /* 在等待过程中持续执行电机控制输出 */
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
         vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
     }
 
-    /* 4) Reset lift cylinder */
+    /* 4) 关闭升降气缸 */
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
 
-    /* Safety: stop ID5 after finishing */
+    /* 安全处理：结束后停止 ID5 */
     motor3508_group.motors[4].target_speed = 0;
+    Motor3508_SpeedControl();
+}
+
+/*
+ * @brief 自动下楼动作：
+ *        1) 等待红外高度小于 75mm
+ *        2) 麦轮底盘给 1/10 满值负值倒退（ID1~ID4）
+ *        3) 检测到红外测距大于 250mm 后，打开气缸，ID5 半速正转
+ *        4) 满足某个条件后，关闭气缸并停止小轮与底盘
+ */
+void AutoControl_RunDownstairs(void)
+{
+    const int16_t chassis_back_speed = -500; /* 5000 的 1/10 负值 */
+    const int16_t id5_half_pos_speed = 2500; /* ID5 正向半速 */
+
+    /* 1) 等待红外高度 < 75mm */
+    while (tinyf_distance >= AUTO_HEIGHT_END_MM)
+    {
+        Motor3508_AngleControl();
+        Motor3508_SpeedControl();
+        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
+    }
+
+    /* 2) 底盘倒退 */
+    for (int i = 0; i < 4; i++)
+    {
+        motor3508_group.motors[i].target_speed = chassis_back_speed;
+    }
+
+    while (tinyf_distance <= AUTO_HEIGHT_START_MM)
+    {
+        Motor3508_AngleControl();
+        Motor3508_SpeedControl();
+        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
+    }
+
+    /* 3) 打开气缸 + ID5 正向半速 */
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+    motor3508_group.motors[4].target_speed = id5_half_pos_speed;
+
+    while (1)
+    {
+        /* TODO：在这里替换为你的结束条件 */
+        uint8_t stop_condition_met = 0U;
+        if (stop_condition_met != 0U)
+        {
+            break;
+        }
+
+        Motor3508_AngleControl();
+        Motor3508_SpeedControl();
+        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
+    }
+
+    /* 4) 关闭气缸并停止小轮/底盘 */
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+    motor3508_group.motors[4].target_speed = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        motor3508_group.motors[i].target_speed = 0;
+    }
     Motor3508_SpeedControl();
 }
