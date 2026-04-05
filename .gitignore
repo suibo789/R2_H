@@ -1,13 +1,14 @@
 # ========================
 # Keil MDK-ARM (uVision 5)
 # ========================
-  .vscode/
+# VSCode cache/log only (keep project settings files trackable if needed)
 # Project files (user-specific)
 *.uvopt
 *.uvoptx
 *.uvgui*
 *.uvguix*
-!*.uvprojx.template  # keep template if exists
+# keep template if exists
+!*.uvprojx.template
 
 # Build outputs
 *.axf
@@ -29,7 +30,7 @@ Listings/
 
 # HTML reports
 *build_log*.htm
-*.htm               # optional: remove if you have doc HTMLs
+MDK-ARM/*/*.htm
 
 # Binaries
 *.bin
@@ -44,6 +45,7 @@ MDK-ARM/*/RTE/_*/RTE_Components.h.*
 
 # Logs
 MDK-ARM/.vscode/*.log
+MDK-ARM/.vscode/*.lock
 JLinkLog.txt
 JLinkSettings.ini
 
