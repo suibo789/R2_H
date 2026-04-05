@@ -54,6 +54,7 @@ volatile uint8_t remote_data_ready = 0;
 
 /* 10 个通道缓存：CH0~CH9 */
 static volatile int16_t ch[10] = {0};
+static volatile int16_t ch_or[10] = {0};
 
 /* DMA 双缓冲索引：0/1 交替 */
 volatile uint8_t current_buf_idx = 0;
@@ -337,6 +338,10 @@ void ELRSDataProcess(const uint8_t *rdata)
     ch[1] = (int16_t)(ch[1] - 992);
     ch[2] = (int16_t)(ch[2] - 992);
     ch[3] = (int16_t)(ch[3] - 992);
+    ch_or[0] = ch[0];
+    ch_or[1] = ch[1];
+    ch_or[2] = ch[2];
+    ch_or[3] = ch[3];
 
     /* 摇杆死区，消除中点抖动 */
     ch[0] = RC_ApplyStickDeadband(ch[0]);
@@ -400,6 +405,21 @@ int16_t RC_Receive_ch(uint8_t num)
     if (num > 9U)
     {
         return 0;
+    }
+
+    return ch[num];
+}
+
+int16_t RC_Receive_ORch(uint8_t num)
+{
+    if (num > 9U)
+    {
+        return 0;
+    }
+
+    if (num <= 3U)
+    {
+        return ch_or[num];
     }
 
     return ch[num];
