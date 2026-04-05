@@ -33,22 +33,36 @@ extern "C" {
 /* USER CODE END Includes */
 
 extern UART_HandleTypeDef huart1;
-
 extern UART_HandleTypeDef huart2;
-
 extern UART_HandleTypeDef huart3;
-#define USART2_FRAME_LENGTH 32  // 与usart.c中定义一致，根据需求调整
-extern DMA_HandleTypeDef hdma_usart2_rx;  // 声明DMA句柄
-extern DMA_HandleTypeDef hdma_usart3_rx;  // 声明USART3的DMA句柄
-extern uint8_t usart2_rx_buffer[USART2_FRAME_LENGTH];  // 声明接收缓冲区
-extern uint8_t usart3_rx_buffer[32];  // USART3接收缓冲区
-extern uint8_t usart3_rx_buffer2[32];  // USART3第二接收缓冲区(双缓冲)
-extern volatile uint16_t usart3_rx_len;  // USART3接收数据长度
-extern volatile uint8_t usart3_rx_flag;  // USART3接收完成标志
-extern volatile uint16_t usart3_total_rx_len;  // USART3累积接收长度
-extern volatile uint8_t usart3_current_buffer;  // 当前使用的缓冲区索引(0或1)
-extern volatile uint16_t tinyf_distance;       // TinyF距离（mm）
-extern volatile uint8_t tinyf_confidence;      // TinyF置信度（0-100）
+extern UART_HandleTypeDef huart6;
+
+#define USART2_FRAME_LENGTH 32
+
+extern DMA_HandleTypeDef hdma_usart2_rx;
+extern DMA_HandleTypeDef hdma_usart3_rx;
+extern DMA_HandleTypeDef hdma_usart6_rx;
+
+extern uint8_t usart2_rx_buffer[USART2_FRAME_LENGTH];
+
+extern uint8_t usart3_rx_buffer[32];
+extern uint8_t usart3_rx_buffer2[32];
+extern volatile uint16_t usart3_rx_len;
+extern volatile uint8_t usart3_rx_flag;
+extern volatile uint16_t usart3_total_rx_len;
+extern volatile uint8_t usart3_current_buffer;
+
+extern uint8_t usart6_rx_buffer[32];
+extern uint8_t usart6_rx_buffer2[32];
+extern volatile uint16_t usart6_rx_len;
+extern volatile uint8_t usart6_rx_flag;
+extern volatile uint16_t usart6_total_rx_len;
+extern volatile uint8_t usart6_current_buffer;
+
+extern volatile uint16_t tinyf3_distance;
+extern volatile uint8_t tinyf3_confidence;
+extern volatile uint16_t tinyf6_distance;
+extern volatile uint8_t tinyf6_confidence;
 
 /* USER CODE BEGIN Private defines */
 
@@ -57,11 +71,19 @@ extern volatile uint8_t tinyf_confidence;      // TinyF置信度（0-100）
 void MX_USART1_UART_Init(void);
 void MX_USART2_UART_Init(void);
 void MX_USART3_UART_Init(void);
+void MX_USART6_UART_Init(void);
+
 void ProcessReceivedData(void);
+
 void USART3_Start_DMA_Receive(void);
+void USART6_Start_DMA_Receive(void);
+
 void USART3_ReInit_BaudRate(uint32_t baudrate);
 void USART3_Test_Rx_Pin(void);
+
 void TinyF_Parse_Frame(uint8_t *data, uint16_t len);
+void TinyF6_Parse_Frame(uint8_t *data, uint16_t len);
+
 /* USER CODE BEGIN Prototypes */
 
 /* USER CODE END Prototypes */
@@ -71,4 +93,3 @@ void TinyF_Parse_Frame(uint8_t *data, uint16_t len);
 #endif
 
 #endif /* __USART_H__ */
-

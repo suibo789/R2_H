@@ -60,7 +60,7 @@ uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
  * @brief 自动抬升动作：
  *        1) 将升降气缸置 1（PF1）
  *        2) 让 ID5 以负向半速运行
- *        3) 等待 tinyf_distance 从起始阈值下降到结束阈值
+ *        3) 等待 tinyf3_distance 从起始阈值下降到结束阈值
  *        4) 将升降气缸置 0，并停止 ID5
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
@@ -76,7 +76,7 @@ void AutoControl_RunLiftUntilHeightDrop(void)
     /* 3) 等待高度从起始阈值下降到结束阈值 */
     while (1)
     {
-        uint16_t height_mm = tinyf_distance;
+        uint16_t height_mm = tinyf3_distance;
 
         if (started_drop_detect == 0U)
         {
@@ -120,7 +120,7 @@ void AutoControl_RunDownstairs(void)
     const int16_t id5_half_pos_speed = 2500; /* ID5 正向半速 */
 
     /* 1) 等待红外高度 < 75mm */
-    while (tinyf_distance >= AUTO_HEIGHT_END_MM)
+    while (tinyf3_distance >= AUTO_HEIGHT_END_MM)
     {
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
@@ -133,7 +133,7 @@ void AutoControl_RunDownstairs(void)
         motor3508_group.motors[i].target_speed = chassis_back_speed;
     }
 
-    while (tinyf_distance <= AUTO_HEIGHT_START_MM)
+    while (tinyf3_distance <= AUTO_HEIGHT_START_MM)
     {
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
@@ -146,8 +146,8 @@ void AutoControl_RunDownstairs(void)
 
     while (1)
     {
-        /* TODO：在这里替换为你的结束条件 */
-        uint8_t stop_condition_met = 0U;
+        /* TODO：3号红外传感器检测到高度大于250时执行*/
+        uint8_t stop_condition_met = (tinyf6_distance > 250U) ? 1U : 0U;
         if (stop_condition_met != 0U)
         {
             break;

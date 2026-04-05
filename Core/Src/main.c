@@ -102,6 +102,7 @@ int main(void)
   MX_USART1_UART_Init();
   MX_DMA_Init();
   MX_USART3_UART_Init();
+  MX_USART6_UART_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();  // 添加CAN2初始化调用
   MX_USART2_UART_Init();
@@ -126,6 +127,7 @@ int main(void)
 
   // 启动DMA接收
   USART3_Start_DMA_Receive();
+  USART6_Start_DMA_Receive();
 
   // 调试输出：检查DMA和IDLE中断状态
   printf("系统初始化完成\r\n");
