@@ -525,14 +525,18 @@ void SystemMonitorTaskFunction(void *argument)
   {
     uint8_t s0_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
     uint8_t phy_link = (Read_W5500_1Byte(PHYCFGR) & LINK) ? 1U : 0U;
+    RC_InputSource_t input_src = RC_GetInputSource();
+    uint32_t net_age = RC_GetNetAgeMs();
+    uint32_t rc_age = RC_GetRcAgeMs();
     uint32_t rx_bytes = 0U;
     uint32_t frame_ok = 0U;
     uint32_t frame_crc_err = 0U;
     uint32_t frame_format_err = 0U;
     NetCtrl_GetDebugCounters(&rx_bytes, &frame_ok, &frame_crc_err, &frame_format_err);
 
-    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
+    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | SRC:%u nAge:%lu rAge:%lu | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
     RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence,
+    (unsigned int)input_src, (unsigned long)net_age, (unsigned long)rc_age,
     W5500_Present, phy_link, S0_Mode, S0_State, s0_sr,
     (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err);
 

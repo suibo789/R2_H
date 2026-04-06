@@ -104,7 +104,7 @@ int main(void)
   MX_USART3_UART_Init();
   MX_USART6_UART_Init();
   MX_CAN1_Init();
-  MX_CAN2_Init();  // 添加CAN2初始化调用
+  MX_CAN2_Init();  // 初始化CAN2
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 //
@@ -112,14 +112,15 @@ int main(void)
   __HAL_RCC_TIM2_CLK_ENABLE();
   // PID初始化
   Motor3508_PID_Init();
+  ELRS_UART2_Start();
   RC_NetControl_Enable(1U);
 
-   System_Initialization();  // 初始化GPIO、SPI、定时器等
-   Load_Net_Parameters_Server();  // 加载服务器模式网络参数
-   W5500_Hardware_Reset();  // 硬件复位W5500
-   W5500_Initialization();  // W5500软件初始化
+  System_Initialization();  // 初始化GPIO、SPI、定时器等
+  Load_Net_Parameters_Server();  // 加载服务器模式网络参数
+  W5500_Hardware_Reset();  // 硬件复位W5500
+  W5500_Initialization();  // W5500软件初始化
 
-  // USART3 启动DMA接收（用于光电测距传感器）
+  // USART3 启动DMA接收（用于激光测距模块）
   printf("正在启动 USART3 DMA 接收...\r\n");
 
   // 延迟确保 TinyF 上电稳定
@@ -132,11 +133,11 @@ int main(void)
   // 调试输出：检查DMA和IDLE中断状态
   printf("系统初始化完成\r\n");
   printf("等待 TinyF 激光测距模块数据...\r\n");
-  printf("硬件连接：TinyF TX → STM32 PB11 (USART3_RX)\r\n");
+  printf("硬件连接：TinyF TX -> STM32 PB11 (USART3_RX)\r\n");
   printf("波特率：115200\r\n");
   printf("DMA计数器: %u (期望32)\r\n", __HAL_DMA_GET_COUNTER(&hdma_usart3_rx));
   printf("IDLE中断状态: %s\r\n",
-         __HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) ? "SET" : "RESET");
+         __HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) ? "置位" : "复位");
   printf("----------------------------------------\r\n");
 
   // 测试 USART3 接收引脚（调试用，可注释）
@@ -252,7 +253,7 @@ void Error_Handler(void)
   __disable_irq();
   while (1)
   {
-	  printf("初始化错误\r\n");
+    printf("初始化错误\r\n");
   }
   /* USER CODE END Error_Handler_Debug */
 }
