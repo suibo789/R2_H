@@ -33,6 +33,7 @@
 
 /* 摇杆死区：仅对 CH0~CH3 生效，小幅抖动直接归零 */
 #define RC_STICK_DEADBAND 20
+#define RC_NET_TIMEOUT_MS 120U
 
 /* CRSF 协议常量 */
 #define CRSF_ADDRESS_FLIGHT_CONTROLLER 0xC8U
@@ -55,6 +56,8 @@ volatile uint8_t remote_data_ready = 0;
 /* 10 个通道缓存：CH0~CH9 */
 static volatile int16_t ch[10] = {0};
 static volatile int16_t ch_or[10] = {0};
+static volatile uint8_t rc_net_control_enabled = 0U;
+static volatile uint32_t rc_net_last_update_tick = 0U;
 
 /* DMA 双缓冲索引：0/1 交替 */
 volatile uint8_t current_buf_idx = 0;
@@ -91,6 +94,105 @@ static int16_t RC_ApplyStickDeadband(int16_t value)
         return 0;
     }
     return value;
+}
+
+static int16_t RC_ClampS16(int16_t value, int16_t min_v, int16_t max_v)
+{
+    if (value < min_v) {
+        return min_v;
+    }
+    if (value > max_v) {
+        return max_v;
+    }
+    return value;
+}
+
+static int16_t RC_MapSwitch13(int16_t value)
+{
+    return (value == 3) ? 3 : 1;
+}
+
+static int16_t RC_MapSwitch123(int16_t value)
+{
+    if (value <= 1) {
+        return 1;
+    }
+    if (value >= 3) {
+        return 3;
+    }
+    return 2;
+}
+
+static void RC_SetSafeDefaultChannels(void)
+{
+    ch_or[0] = 0;
+    ch_or[1] = 0;
+    ch_or[2] = 0;
+    ch_or[3] = 0;
+
+    ch[0] = 0;
+    ch[1] = 0;
+    ch[2] = 0;
+    ch[3] = 0;
+
+    ch[4] = 1;
+    ch[5] = 1;
+    ch[6] = 1;
+    ch[7] = 1;
+    ch[8] = 1;
+    ch[9] = 1;
+
+    remote_data_ready = 0U;
+}
+
+static void RC_NetTimeoutCheck(void)
+{
+    if (rc_net_control_enabled == 0U) {
+        return;
+    }
+
+    if ((uint32_t)(HAL_GetTick() - rc_net_last_update_tick) > RC_NET_TIMEOUT_MS) {
+        RC_SetSafeDefaultChannels();
+    }
+}
+
+void RC_NetControl_Enable(uint8_t enable)
+{
+    rc_net_control_enabled = (enable != 0U) ? 1U : 0U;
+    if (rc_net_control_enabled != 0U) {
+        RC_SetSafeDefaultChannels();
+        rc_net_last_update_tick = HAL_GetTick();
+    }
+}
+
+uint8_t RC_NetControl_IsEnabled(void)
+{
+    return rc_net_control_enabled;
+}
+
+void RC_NetControl_UpdateChannels(const int16_t *channels, uint8_t count)
+{
+    uint8_t i;
+
+    if ((channels == NULL) || (count < 10U) || (rc_net_control_enabled == 0U)) {
+        return;
+    }
+
+    for (i = 0U; i < 4U; i++) {
+        int16_t stick = RC_ClampS16(channels[i], -992, 992);
+        ch_or[i] = stick;
+        ch[i] = RC_ApplyStickDeadband(stick);
+    }
+
+    ch[4] = RC_MapSwitch13(channels[4]);
+    ch[5] = RC_MapSwitch123(channels[5]);
+    ch[6] = RC_MapSwitch123(channels[6]);
+    ch[7] = RC_MapSwitch13(channels[7]);
+    ch[8] = RC_MapSwitch13(channels[8]);
+    ch[9] = RC_MapSwitch13(channels[9]);
+
+    remote_data_ready = 1U;
+    rc_net_last_update_tick = HAL_GetTick();
 }
 
 /**
@@ -308,6 +410,10 @@ void ELRS_UART2_RxEventHandler(uint16_t size)
  */
 void ELRSDataProcess(const uint8_t *rdata)
 {
+    if (rc_net_control_enabled != 0U) {
+        return;
+    }
+
     /* 再做一次帧头/类型保护，防御误调用 */
     if ((rdata == NULL) ||
         (!CRSF_IsAddressSupported(rdata[0])) ||
@@ -402,6 +508,8 @@ void ELRSDataProcess(const uint8_t *rdata)
  */
 int16_t RC_Receive_ch(uint8_t num)
 {
+    RC_NetTimeoutCheck();
+
     if (num > 9U)
     {
         return 0;
@@ -412,6 +520,8 @@ int16_t RC_Receive_ch(uint8_t num)
 
 int16_t RC_Receive_ORch(uint8_t num)
 {
+    RC_NetTimeoutCheck();
+
     if (num > 9U)
     {
         return 0;

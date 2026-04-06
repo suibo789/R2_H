@@ -112,7 +112,7 @@ int main(void)
   __HAL_RCC_TIM2_CLK_ENABLE();
   // PID初始化
   Motor3508_PID_Init();
-  ELRS_UART2_Start();
+  RC_NetControl_Enable(1U);
 
    System_Initialization();  // 初始化GPIO、SPI、定时器等
    Load_Net_Parameters_Server();  // 加载服务器模式网络参数

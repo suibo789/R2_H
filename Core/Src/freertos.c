@@ -200,6 +200,7 @@ void ModeChangeTaskFunction(void *argument) {
     for(;;) {
         if (W5500_Present)
         {
+        uint16_t rx_pending = 0U;
 
         W5500_Socket_Set();                                            // W5500端口初始化配置
 
@@ -210,14 +211,23 @@ void ModeChangeTaskFunction(void *argument) {
             W5500_Interrupt_Process();                                 // W5500中断处理程序框架
         }
 
-        if ((S0_Data & S_RECEIVE) == S_RECEIVE)                        // 如果Socket0接收到数据
+        if (S0_State == (S_INIT | S_CONN))
+        {
+            /* Dual-trigger receive path:
+               1) interrupt flag (S_RECEIVE)
+               2) polling RX pending bytes (for missing/late interrupt cases) */
+            rx_pending = Read_W5500_SOCK_2Byte(0, Sn_RX_RSR);
+        }
+
+        if (((S0_Data & S_RECEIVE) == S_RECEIVE) ||                    // 中断触发
+            ((S0_State == (S_INIT | S_CONN)) && (rx_pending > 0U)))    // 轮询触发
         {
             S0_Data &= ~S_RECEIVE;
             Process_Socket_Data(0);                                    // W5500接收并发送接收到的数据
         }
         else if (W5500_Send_Delay_Counter >= 500)                      // 定时发送字符串
         {
-            if (S0_State == (S_INIT | S_CONN))
+            if ((S0_State == (S_INIT | S_CONN)) && (RC_NetControl_IsEnabled() == 0U))
             {
                 S0_Data &= ~S_TRANSMITOK;
                 memcpy(Tx_Buffer, "\r\n你好,优信电子!!!\r\n", 24);
@@ -513,8 +523,18 @@ void SystemMonitorTaskFunction(void *argument)
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
-    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%%\r\n",
-    RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence);
+    uint8_t s0_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
+    uint8_t phy_link = (Read_W5500_1Byte(PHYCFGR) & LINK) ? 1U : 0U;
+    uint32_t rx_bytes = 0U;
+    uint32_t frame_ok = 0U;
+    uint32_t frame_crc_err = 0U;
+    uint32_t frame_format_err = 0U;
+    NetCtrl_GetDebugCounters(&rx_bytes, &frame_ok, &frame_crc_err, &frame_format_err);
+
+    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
+    RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence,
+    W5500_Present, phy_link, S0_Mode, S0_State, s0_sr,
+    (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err);
 
 /*   printf("%d\r\n", motor3508_group.motors[6].total_ecd); */
       osDelay(MONITOR_TASK_PERIOD_MS);
