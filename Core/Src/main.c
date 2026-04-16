@@ -133,9 +133,6 @@ int main(void)
   // 调试输出：检查DMA和IDLE中断状态
   printf("系统初始化完成\r\n");
   printf("等待 TinyF 激光测距模块数据...\r\n");
-  printf("硬件连接：TinyF TX -> STM32 PB11 (USART3_RX)\r\n");
-  printf("波特率：115200\r\n");
-  printf("DMA计数器: %u (期望32)\r\n", __HAL_DMA_GET_COUNTER(&hdma_usart3_rx));
   printf("IDLE中断状态: %s\r\n",
          __HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) ? "置位" : "复位");
   printf("----------------------------------------\r\n");

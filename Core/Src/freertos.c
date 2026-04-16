@@ -281,6 +281,7 @@ void MotorControlTaskFunction(void *argument) {
     xLastWakeTime = xTaskGetTickCount();
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
+    uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
 
 
 
@@ -352,9 +353,19 @@ void MotorControlTaskFunction(void *argument) {
             weapon_ref_inited = 0;
             /* Step 3: 执行机构目标更新（ID6/ID7/脉塔） */
             int16_t ch7_val = RC_Receive_ch(7);
+            int16_t ch6_val = RC_Receive_ch(6);
             uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
+            
             if (ch7_edge == AUTO_EDGE_RISING) {
                 AutoControl_RunLiftUntilHeightDrop();
+            }
+            if ((ch6_val == 3) && (ch6_downstairs_trigger_latched == 0U)) {
+                ch6_downstairs_trigger_latched = 1U;
+                AutoControl_RunDownstairs();
+            }
+            else if (ch6_val != 3)
+            {
+                ch6_downstairs_trigger_latched = 0U;
             }
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
@@ -468,16 +479,16 @@ void MotorControlTaskFunction(void *argument) {
         motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
         motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
 
-        // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
-/*         if (MODE == MODE_LIFT_CONTROL) {
+         // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
+        if (MODE == MODE_LIFT_CONTROL) {
             int16_t ch1_val = RC_Receive_ch(1);
             int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
             if (m5_target > 5000) m5_target = 5000;
             else if (m5_target < -5000) m5_target = -5000;
-            motor3508_group.motors[4].target_speed = m5_target;  // ID5
+          motor3508_group.motors[4].target_speed = m5_target;  // ID5
         } else {
             motor3508_group.motors[4].target_speed = 0;
-        } */
+        } 
 
         // ID6-ID12角度控制
         motor3508_group.motors[5].target_angle = target_angleID6;
@@ -534,13 +545,14 @@ void SystemMonitorTaskFunction(void *argument)
     uint32_t frame_format_err = 0U;
     NetCtrl_GetDebugCounters(&rx_bytes, &frame_ok, &frame_crc_err, &frame_format_err);
 
-    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | SRC:%u nAge:%lu rAge:%lu | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
+   /*  printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | SRC:%u nAge:%lu rAge:%lu | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
     RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence,
     (unsigned int)input_src, (unsigned long)net_age, (unsigned long)rc_age,
     W5500_Present, phy_link, S0_Mode, S0_State, s0_sr,
-    (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err);
+    (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err); */
 
 /*   printf("%d\r\n", motor3508_group.motors[6].total_ecd); */
+    printf("底盘控制X: 0,Y: 0,W: 0;任务模式: 1;ch7: 982;超时保护: 0;TinyF3: 24mm//TinyF6: 25mm;\r\n");
       osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
