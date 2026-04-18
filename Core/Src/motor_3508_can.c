@@ -93,6 +93,7 @@ static void DMIMU_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, const
     if ((uint16_t)std_id != g_dmimu.mst_can_id) {
         return;
     }
+
     if (dlc < 8U) {
         return;
     }
