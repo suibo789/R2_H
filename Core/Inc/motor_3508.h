@@ -145,4 +145,23 @@ void CAN2_Send_MYACTUATOR_StopCmd(void);                        // 停止指令
 void CAN2_Send_MYACTUATOR_BrakeLockCmd(void);                   // 刹车锁定
 void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void);                // 刹车释放
 
+/*
+ * DM-IMU (CAN) 轻量接口：最小改动接入，支持读取航向角等数据
+ * 使用顺序：
+ * 1) 初始化一次：DMIMU_CAN_Init(imu_can_id, mst_can_id, &hcanX)
+ * 2) 周期请求：DMIMU_CAN_RequestEuler/Gyro/Accel/Quat
+ * 3) 读取数据：DMIMU_CAN_GetXXX(...)，返回1表示已有有效数据
+ * 4) 在线判断：DMIMU_CAN_IsOnline(timeout_ms)
+ */
+void DMIMU_CAN_Init(uint16_t imu_can_id, uint16_t mst_can_id, CAN_HandleTypeDef *hcan); // 绑定IMU与CAN
+void DMIMU_CAN_RequestEuler(void);                                                         // 请求欧拉角
+void DMIMU_CAN_RequestGyro(void);                                                          // 请求角速度
+void DMIMU_CAN_RequestAccel(void);                                                         // 请求加速度
+void DMIMU_CAN_RequestQuat(void);                                                          // 请求四元数
+uint8_t DMIMU_CAN_GetEuler(float *pitch, float *yaw, float *roll);                        // 读欧拉角
+uint8_t DMIMU_CAN_GetGyro(float *gx, float *gy, float *gz);                               // 读角速度
+uint8_t DMIMU_CAN_GetAccel(float *ax, float *ay, float *az);                              // 读加速度
+float DMIMU_CAN_GetYaw(void);                                                              // 直接读航向角
+uint8_t DMIMU_CAN_IsOnline(uint32_t timeout_ms);                                           // timeout内有回包=在线
+
 #endif

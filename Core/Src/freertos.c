@@ -60,6 +60,11 @@
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
 
+/* DM-IMU CAN 配置（按实物ID/接线修改） */
+#define DMIMU_CAN_ID               0x01U
+#define DMIMU_MST_ID               0x11U
+#define DMIMU_CAN_HANDLE           (&hcan2)
+
 //夹取武器电机的位置环控制角度
 // 填入手动测出来的两个目标位置的 total_ecd 值
 #define ID7_TARGET_ECD_Y     151916     // 对接时的 total_ecd
@@ -531,6 +536,8 @@ void SystemMonitorTaskFunction(void *argument)
 //	 printf("=== 系统启动 CAN 状态 ===\n");
 //    Simple_CAN_Check();
 	///////////////////////////
+  uint8_t imu_inited = 0U;
+  uint32_t imu_req_tick = 0U;
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
@@ -545,6 +552,28 @@ void SystemMonitorTaskFunction(void *argument)
     uint32_t frame_format_err = 0U;
     NetCtrl_GetDebugCounters(&rx_bytes, &frame_ok, &frame_crc_err, &frame_format_err);
 
+    if (imu_inited == 0U) {
+      DMIMU_CAN_Init(DMIMU_CAN_ID, DMIMU_MST_ID, DMIMU_CAN_HANDLE);
+      imu_inited = 1U;
+    }
+
+    /* 轮询请求IMU数据：欧拉角每周期请求，角速度/加速度交替请求 */
+    DMIMU_CAN_RequestEuler();
+    if ((imu_req_tick & 0x01U) == 0U) {
+      DMIMU_CAN_RequestGyro();
+    } else {
+      DMIMU_CAN_RequestAccel();
+    }
+    imu_req_tick++;
+
+    float pitch = 0.0f, yaw = 0.0f, roll = 0.0f;
+    float gx = 0.0f, gy = 0.0f, gz = 0.0f;
+    float ax = 0.0f, ay = 0.0f, az = 0.0f;
+    uint8_t euler_ok = DMIMU_CAN_GetEuler(&pitch, &yaw, &roll);
+    uint8_t gyro_ok = DMIMU_CAN_GetGyro(&gx, &gy, &gz);
+    uint8_t accel_ok = DMIMU_CAN_GetAccel(&ax, &ay, &az);
+    uint8_t imu_online = DMIMU_CAN_IsOnline(500U);
+
    /*  printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d | TinyF3:%umm,%u%%//TinyF6:%umm,%u%% | SRC:%u nAge:%lu rAge:%lu | NET present:%u link:%u mode:%u state:0x%02X sr:0x%02X rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
     RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9), tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence,
     (unsigned int)input_src, (unsigned long)net_age, (unsigned long)rc_age,
@@ -552,7 +581,15 @@ void SystemMonitorTaskFunction(void *argument)
     (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err); */
 
 /*   printf("%d\r\n", motor3508_group.motors[6].total_ecd); */
-    printf("底盘控制X: 0,Y: 0,W: 0;任务模式: 1;ch7: 982;超时保护: 0;TinyF3: 24mm//TinyF6: 25mm;\r\n");
+    printf("IMU online:%u e:%u g:%u a:%u | yaw:%.2f pitch:%.2f roll:%.2f | gyro:%.2f %.2f %.2f | accel:%.2f %.2f %.2f | TinyF3:%umm,%u%% TinyF6:%umm,%u%% | SRC:%u nAge:%lu rAge:%lu sr:0x%02X link:%u rx:%lu ok:%lu crc:%lu fmt:%lu\r\n",
+        (unsigned int)imu_online, (unsigned int)euler_ok, (unsigned int)gyro_ok, (unsigned int)accel_ok,
+        (double)yaw, (double)pitch, (double)roll,
+        (double)gx, (double)gy, (double)gz,
+        (double)ax, (double)ay, (double)az,
+        tinyf3_distance, tinyf3_confidence, tinyf6_distance, tinyf6_confidence,
+        (unsigned int)input_src, (unsigned long)net_age, (unsigned long)rc_age,
+        s0_sr, (unsigned int)phy_link,
+        (unsigned long)rx_bytes, (unsigned long)frame_ok, (unsigned long)frame_crc_err, (unsigned long)frame_format_err);
       osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */

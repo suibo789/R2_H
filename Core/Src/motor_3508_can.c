@@ -7,6 +7,147 @@
 
 // 全局变量定义
 Motor3508_GroupTypeDef motor3508_group = {0};  // 初始化电机集合
+
+/* ---------------- DM-IMU over CAN (minimal integration) ---------------- */
+#define DMIMU_REG_ACCEL_DATA   1U
+#define DMIMU_REG_GYRO_DATA    2U
+#define DMIMU_REG_EULER_DATA   3U
+#define DMIMU_REG_QUAT_DATA    4U
+#define DMIMU_CMD_READ         0U
+
+#define DMIMU_ACCEL_MIN       (-235.2f)
+#define DMIMU_ACCEL_MAX       (235.2f)
+#define DMIMU_GYRO_MIN        (-34.88f)
+#define DMIMU_GYRO_MAX        (34.88f)
+#define DMIMU_PITCH_MIN       (-90.0f)
+#define DMIMU_PITCH_MAX       (90.0f)
+#define DMIMU_YAW_MIN         (-180.0f)
+#define DMIMU_YAW_MAX         (180.0f)
+#define DMIMU_ROLL_MIN        (-180.0f)
+#define DMIMU_ROLL_MAX        (180.0f)
+#define DMIMU_QUAT_MIN        (-1.0f)
+#define DMIMU_QUAT_MAX        (1.0f)
+
+typedef struct {
+    CAN_HandleTypeDef *hcan;
+    uint16_t imu_can_id;
+    uint16_t mst_can_id;
+    float pitch;
+    float yaw;
+    float roll;
+    float gyro[3];
+    float accel[3];
+    float quat[4];
+    uint8_t has_euler;
+    uint8_t has_gyro;
+    uint8_t has_accel;
+    uint8_t online;
+    uint32_t last_update_ms;
+} DMIMU_CAN_State_t;
+
+static DMIMU_CAN_State_t g_dmimu = {0};
+
+static float DMIMU_UintToFloat(uint32_t x_int, float x_min, float x_max, uint8_t bits)
+{
+    float span = x_max - x_min;
+    uint32_t max_int = (1UL << bits) - 1UL;
+    return ((float)x_int) * span / (float)max_int + x_min;
+}
+
+static void DMIMU_CAN_SendCmd(uint8_t reg_id, uint8_t rw, uint32_t data)
+{
+    uint8_t tx_data[8] = {0xCC, reg_id, rw, 0xDD, 0, 0, 0, 0};
+    CAN_TxHeaderTypeDef tx_header = {0};
+    uint32_t tx_mailbox = 0;
+
+    if (g_dmimu.hcan == NULL) {
+        return;
+    }
+
+    tx_data[4] = (uint8_t)(data & 0xFFU);
+    tx_data[5] = (uint8_t)((data >> 8) & 0xFFU);
+    tx_data[6] = (uint8_t)((data >> 16) & 0xFFU);
+    tx_data[7] = (uint8_t)((data >> 24) & 0xFFU);
+
+    tx_header.StdId = g_dmimu.imu_can_id;
+    tx_header.IDE = CAN_ID_STD;
+    tx_header.RTR = CAN_RTR_DATA;
+    tx_header.DLC = 8;
+    tx_header.TransmitGlobalTime = DISABLE;
+
+    if (HAL_CAN_GetTxMailboxesFreeLevel(g_dmimu.hcan) > 0U) {
+        (void)HAL_CAN_AddTxMessage(g_dmimu.hcan, &tx_header, tx_data, &tx_mailbox);
+    }
+}
+
+static void DMIMU_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, const uint8_t *data, uint8_t dlc)
+{
+    uint16_t v0, v1, v2;
+
+    if (g_dmimu.hcan == NULL) {
+        return;
+    }
+    if (hcan != g_dmimu.hcan) {
+        return;
+    }
+    if ((uint16_t)std_id != g_dmimu.mst_can_id) {
+        return;
+    }
+    if (dlc < 8U) {
+        return;
+    }
+
+    g_dmimu.online = 1U;
+    g_dmimu.last_update_ms = HAL_GetTick();
+
+    switch (data[0]) {
+        case DMIMU_REG_ACCEL_DATA:
+            v0 = ((uint16_t)data[3] << 8) | data[2];
+            v1 = ((uint16_t)data[5] << 8) | data[4];
+            v2 = ((uint16_t)data[7] << 8) | data[6];
+            g_dmimu.accel[0] = DMIMU_UintToFloat(v0, DMIMU_ACCEL_MIN, DMIMU_ACCEL_MAX, 16);
+            g_dmimu.accel[1] = DMIMU_UintToFloat(v1, DMIMU_ACCEL_MIN, DMIMU_ACCEL_MAX, 16);
+            g_dmimu.accel[2] = DMIMU_UintToFloat(v2, DMIMU_ACCEL_MIN, DMIMU_ACCEL_MAX, 16);
+            g_dmimu.has_accel = 1U;
+            break;
+
+        case DMIMU_REG_GYRO_DATA:
+            v0 = ((uint16_t)data[3] << 8) | data[2];
+            v1 = ((uint16_t)data[5] << 8) | data[4];
+            v2 = ((uint16_t)data[7] << 8) | data[6];
+            g_dmimu.gyro[0] = DMIMU_UintToFloat(v0, DMIMU_GYRO_MIN, DMIMU_GYRO_MAX, 16);
+            g_dmimu.gyro[1] = DMIMU_UintToFloat(v1, DMIMU_GYRO_MIN, DMIMU_GYRO_MAX, 16);
+            g_dmimu.gyro[2] = DMIMU_UintToFloat(v2, DMIMU_GYRO_MIN, DMIMU_GYRO_MAX, 16);
+            g_dmimu.has_gyro = 1U;
+            break;
+
+        case DMIMU_REG_EULER_DATA:
+            v0 = ((uint16_t)data[3] << 8) | data[2];
+            v1 = ((uint16_t)data[5] << 8) | data[4];
+            v2 = ((uint16_t)data[7] << 8) | data[6];
+            g_dmimu.pitch = DMIMU_UintToFloat(v0, DMIMU_PITCH_MIN, DMIMU_PITCH_MAX, 16);
+            g_dmimu.yaw = DMIMU_UintToFloat(v1, DMIMU_YAW_MIN, DMIMU_YAW_MAX, 16);
+            g_dmimu.roll = DMIMU_UintToFloat(v2, DMIMU_ROLL_MIN, DMIMU_ROLL_MAX, 16);
+            g_dmimu.has_euler = 1U;
+            break;
+
+        case DMIMU_REG_QUAT_DATA:
+        {
+            uint16_t w = ((uint16_t)data[1] << 6) | ((data[2] & 0xF8U) >> 2);
+            uint16_t x = ((uint16_t)(data[2] & 0x03U) << 12) | ((uint16_t)data[3] << 4) | ((data[4] & 0xF0U) >> 4);
+            uint16_t y = ((uint16_t)(data[4] & 0x0FU) << 10) | ((uint16_t)data[5] << 2) | ((data[6] & 0xC0U) >> 6);
+            uint16_t z = ((uint16_t)(data[6] & 0x3FU) << 8) | data[7];
+            g_dmimu.quat[0] = DMIMU_UintToFloat(w, DMIMU_QUAT_MIN, DMIMU_QUAT_MAX, 14);
+            g_dmimu.quat[1] = DMIMU_UintToFloat(x, DMIMU_QUAT_MIN, DMIMU_QUAT_MAX, 14);
+            g_dmimu.quat[2] = DMIMU_UintToFloat(y, DMIMU_QUAT_MIN, DMIMU_QUAT_MAX, 14);
+            g_dmimu.quat[3] = DMIMU_UintToFloat(z, DMIMU_QUAT_MIN, DMIMU_QUAT_MAX, 14);
+            break;
+        }
+
+        default:
+            break;
+    }
+}
 /**
  * @brief  3508电机CAN初始化（配置波特率1Mbps，标准帧，滤波器）
  * @note   需在CubeMX中开启CAN1时钟，或手动使能
@@ -25,6 +166,8 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
             // 调用解析函数，并传入CAN总线句柄
             Motor3508_ParseFeedback(hcan, rx_header.StdId, rx_data);
         }
+        // IMU回包与3508共用同一接收回调：按绑定的hcan和mst_id过滤
+        DMIMU_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
     }
 }
 
@@ -319,4 +462,140 @@ void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void)
 {
     // 协议命令：释放刹车
     CAN2_Send_MYACTUATOR_SimpleCmd(0x77);
+}
+
+/**
+ * @brief  初始化 DM-IMU CAN 绑定关系（上电后调用1次）
+ * @param  imu_can_id: 发送给IMU的目标ID（示例协议常用0x01）
+ * @param  mst_can_id: IMU回传给主控的ID（示例协议常用0x11）
+ * @param  hcan: IMU所在CAN口句柄（&hcan1 或 &hcan2）
+ * @note   仅建立软件绑定，不会主动发送请求
+ */
+void DMIMU_CAN_Init(uint16_t imu_can_id, uint16_t mst_can_id, CAN_HandleTypeDef *hcan)
+{
+    memset(&g_dmimu, 0, sizeof(g_dmimu));
+    g_dmimu.imu_can_id = imu_can_id;
+    g_dmimu.mst_can_id = mst_can_id;
+    g_dmimu.hcan = hcan;
+}
+
+/**
+ * @brief 请求IMU返回欧拉角（pitch/yaw/roll）
+ * @note  建议在周期任务中调用（例如10ms~20ms）
+ */
+void DMIMU_CAN_RequestEuler(void)
+{
+    DMIMU_CAN_SendCmd(DMIMU_REG_EULER_DATA, DMIMU_CMD_READ, 0U);
+}
+
+/**
+ * @brief 请求IMU返回角速度（gx/gy/gz）
+ */
+void DMIMU_CAN_RequestGyro(void)
+{
+    DMIMU_CAN_SendCmd(DMIMU_REG_GYRO_DATA, DMIMU_CMD_READ, 0U);
+}
+
+/**
+ * @brief 请求IMU返回加速度（ax/ay/az）
+ */
+void DMIMU_CAN_RequestAccel(void)
+{
+    DMIMU_CAN_SendCmd(DMIMU_REG_ACCEL_DATA, DMIMU_CMD_READ, 0U);
+}
+
+/**
+ * @brief 请求IMU返回四元数
+ */
+void DMIMU_CAN_RequestQuat(void)
+{
+    DMIMU_CAN_SendCmd(DMIMU_REG_QUAT_DATA, DMIMU_CMD_READ, 0U);
+}
+
+/**
+ * @brief 读取欧拉角数据
+ * @param pitch: 输出俯仰角，可传NULL
+ * @param yaw:   输出航向角，可传NULL
+ * @param roll:  输出横滚角，可传NULL
+ * @retval 1=已有有效数据，0=尚未收到欧拉角回包
+ */
+uint8_t DMIMU_CAN_GetEuler(float *pitch, float *yaw, float *roll)
+{
+    if (g_dmimu.has_euler == 0U) {
+        return 0U;
+    }
+    if (pitch != NULL) {
+        *pitch = g_dmimu.pitch;
+    }
+    if (yaw != NULL) {
+        *yaw = g_dmimu.yaw;
+    }
+    if (roll != NULL) {
+        *roll = g_dmimu.roll;
+    }
+    return 1U;
+}
+
+/**
+ * @brief 读取角速度数据
+ * @retval 1=已有有效数据，0=尚未收到角速度回包
+ */
+uint8_t DMIMU_CAN_GetGyro(float *gx, float *gy, float *gz)
+{
+    if (g_dmimu.has_gyro == 0U) {
+        return 0U;
+    }
+    if (gx != NULL) {
+        *gx = g_dmimu.gyro[0];
+    }
+    if (gy != NULL) {
+        *gy = g_dmimu.gyro[1];
+    }
+    if (gz != NULL) {
+        *gz = g_dmimu.gyro[2];
+    }
+    return 1U;
+}
+
+/**
+ * @brief 读取加速度数据
+ * @retval 1=已有有效数据，0=尚未收到加速度回包
+ */
+uint8_t DMIMU_CAN_GetAccel(float *ax, float *ay, float *az)
+{
+    if (g_dmimu.has_accel == 0U) {
+        return 0U;
+    }
+    if (ax != NULL) {
+        *ax = g_dmimu.accel[0];
+    }
+    if (ay != NULL) {
+        *ay = g_dmimu.accel[1];
+    }
+    if (az != NULL) {
+        *az = g_dmimu.accel[2];
+    }
+    return 1U;
+}
+
+/**
+ * @brief 直接读取当前缓存的 yaw（航向角）
+ * @note  该接口不判断数据新鲜度；建议配合 DMIMU_CAN_IsOnline 使用
+ */
+float DMIMU_CAN_GetYaw(void)
+{
+    return g_dmimu.yaw;
+}
+
+/**
+ * @brief 判断IMU是否在线（最近 timeout_ms 内有回包）
+ * @param timeout_ms: 离线判定超时（毫秒）
+ * @retval 1=在线，0=离线/未初始化
+ */
+uint8_t DMIMU_CAN_IsOnline(uint32_t timeout_ms)
+{
+    if (g_dmimu.online == 0U) {
+        return 0U;
+    }
+    return (HAL_GetTick() - g_dmimu.last_update_ms <= timeout_ms) ? 1U : 0U;
 }
