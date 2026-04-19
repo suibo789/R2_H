@@ -41,7 +41,7 @@
 #include "usart.h"
 #include "auto_control.h"
 #include "W5500_USER.h"  // 添加W5500头文件
-
+#include "i2C.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -93,7 +93,9 @@ volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
 volatile uint32_t target_angleID11 = 0;
 volatile uint32_t target_angleID12 = 0;
-
+/* 存储气压和温度的全局变量（方便其他任务调用） */
+volatile int32_t g_current_pressure = 0;
+volatile int16_t g_current_temperature = 0;
 typedef enum {
     MODE_WEAPON = 3,  // 夹取武器模式
     MODE_LIFT_CONTROL = 1,   // 升降模式
@@ -126,6 +128,14 @@ const osThreadAttr_t SystemMonitorTask_attributes = {
   .stack_size = 1024 * 4,          // 栈大小（根据需求调整）
   .priority = (osPriority_t) osPriorityLow,  // 优先级
 };
+
+/* 气压计任务句柄与属性 */
+osThreadId_t PressureSensorTaskHandle;
+const osThreadAttr_t PressureSensorTask_attributes = {
+  .name = "PressureTask",
+  .stack_size = 512 * 4,           // 气压计逻辑较简单，2KB足够
+  .priority = (osPriority_t) osPriorityBelowNormal, // 优先级建议低于电机控制
+};
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
@@ -133,6 +143,7 @@ const osThreadAttr_t SystemMonitorTask_attributes = {
 void ModeChangeTaskFunction(void *argument);
 void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
+void PressureSensorTaskFunction(void *argument); 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -145,6 +156,7 @@ void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
  * 1) ModeChangeTask      通信/W5500相关处理
  * 2) MotorControlTask    运动与执行机构控制主循环
  * 3) SystemMonitorTask   调试监控串口输出
+ * 4) pressureSensorTask  
  */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
@@ -176,6 +188,8 @@ void MX_FREERTOS_Init(void) {
   
   /* creation of SystemMonitorTaskTask */
   SystemMonitorTaskHandle = osThreadNew(SystemMonitorTaskFunction, NULL, &SystemMonitorTask_attributes);
+  
+  PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -520,7 +534,40 @@ void MotorControlTaskFunction(void *argument) {
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+/**
+  * @brief  气压传感器任务函数
+  * @param  argument: 未使用
+  * @retval None
+  */
+void PressureSensorTaskFunction(void *argument)
+{
+    // 这里如果传感器需要初始化，可以调用一次 MX_I2C1_Init(); 
+    // 但通常已经在 main.c 初始化过了
 
+    for(;;)
+    {
+        // 1. 等待传感器转换完成
+        // 注意：内部已适配 osDelay，不会占用 CPU
+        if (xgzp6847_wait() == 0) 
+        {
+            // 2. 读取压力和温度并更新全局变量
+            g_current_pressure = xgzp6847_read_pressure();
+            g_current_temperature = xgzp6847_read_temperature();
+          
+			printf("pressure: %6d  temperature:%3d\r\n", g_current_pressure,  g_current_temperature);	
+            // 3. 可以在这里添加吸盘判定逻辑
+            // 比如：如果压力小于 -60kPa，点亮一个 LED 或设置一个标志位
+        }
+        else 
+        {
+            // 如果通讯失败，打印报错（建议不要刷太快）
+          
+        }
+
+        // 4. 控制采样频率，建议 50ms - 100ms 测一次，吸盘应用足够了
+        osDelay(100); 
+    }
+}
 /* USER CODE END Application */
 
 /*
@@ -552,9 +599,9 @@ void SystemMonitorTaskFunction(void *argument)
     uint8_t euler_ok = DMIMU_CAN_GetEuler(&pitch, &yaw, &roll);
     uint8_t imu_online = DMIMU_CAN_IsOnline(500U);
 
-    printf("IMU online:%u e:%u | roll:%.2f pitch:%.2f yaw:%.2f\r\n",
-        (unsigned int)imu_online, (unsigned int)euler_ok,
-        (double)roll, (double)pitch, (double)yaw);
+//    printf("IMU online:%u e:%u | roll:%.2f pitch:%.2f yaw:%.2f\r\n",
+//        (unsigned int)imu_online, (unsigned int)euler_ok,
+//        (double)roll, (double)pitch, (double)yaw);
       osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
