@@ -6,6 +6,20 @@
 #include <string.h>
 #include "rc.h"
 
+/*
+ * W5500_USER receive pipeline
+ * 1) Read bytes from W5500 RX buffer.
+ * 2) Append to software stream buffer.
+ * 3) Parse custom NET control frames.
+ * 4) Publish decoded channels to RC layer.
+ *
+ * Custom frame format:
+ * [0] SOF1(0xA5), [1] SOF2(0x5A), [2] payload_len, [3] frame_type
+ * Legacy payload: [4..5] seq + [6..25] ch[10], then crc16.
+ * Extended payload: [4..5] seq + [6..25] ch[10] + [26..27] yaw, then crc16.
+ */
+
+/* Periodic counters used by timer/telemetry paths. */
 unsigned int Timer2_Counter = 0;
 unsigned int W5500_Send_Delay_Counter = 0;
 
@@ -19,27 +33,34 @@ extern void Error_Handler(void);
 #define NET_CTRL_SOF2                0x5AU
 #define NET_CTRL_FRAME_TYPE_CHANNELS 0x01U
 #define NET_CTRL_CHANNEL_COUNT       10U
-#define NET_CTRL_PAYLOAD_LEN         (2U + NET_CTRL_CHANNEL_COUNT * 2U) /* seq + ch[10] */
+#define NET_CTRL_PAYLOAD_LEN_LEGACY  (2U + NET_CTRL_CHANNEL_COUNT * 2U)      /* seq + ch[10] */
+#define NET_CTRL_PAYLOAD_LEN         (2U + NET_CTRL_CHANNEL_COUNT * 2U + 2U) /* seq + ch[10] + yaw */
+#define NET_CTRL_YAW_OFFSET          (2U + NET_CTRL_CHANNEL_COUNT * 2U)
 #define NET_CTRL_FRAME_LEN           (2U + 1U + 1U + NET_CTRL_PAYLOAD_LEN + 2U)
 #define NET_CTRL_STREAM_BUF_SIZE     512U
 
+/* Stream parser state and debug counters. */
 static uint8_t net_ctrl_stream_buf[NET_CTRL_STREAM_BUF_SIZE];
 static uint16_t net_ctrl_stream_len = 0U;
 static volatile uint32_t net_ctrl_rx_bytes = 0U;
 static volatile uint32_t net_ctrl_frame_ok = 0U;
 static volatile uint32_t net_ctrl_frame_crc_err = 0U;
 static volatile uint32_t net_ctrl_frame_format_err = 0U;
+static volatile int16_t net_ctrl_yaw_raw = 0;
 
+/* Read little-endian uint16 from byte pointer. */
 static uint16_t NetCtrl_ReadLe16(const uint8_t *p)
 {
     return (uint16_t)p[0] | ((uint16_t)p[1] << 8U);
 }
 
+/* Read little-endian int16 from byte pointer. */
 static int16_t NetCtrl_ReadLeS16(const uint8_t *p)
 {
     return (int16_t)NetCtrl_ReadLe16(p);
 }
 
+/* CRC16-CCITT (poly 0x1021, init 0xFFFF). */
 static uint16_t NetCtrl_Crc16Ccitt(const uint8_t *data, uint16_t len)
 {
     uint16_t crc = 0xFFFFU;
@@ -60,6 +81,7 @@ static uint16_t NetCtrl_Crc16Ccitt(const uint8_t *data, uint16_t len)
     return crc;
 }
 
+/* Consume parsed/invalid bytes from stream head. */
 static void NetCtrl_StreamConsume(uint16_t size)
 {
     if (size >= net_ctrl_stream_len) {
@@ -71,6 +93,7 @@ static void NetCtrl_StreamConsume(uint16_t size)
     net_ctrl_stream_len = (uint16_t)(net_ctrl_stream_len - size);
 }
 
+/* Append received bytes into stream buffer with overflow protection. */
 static void NetCtrl_StreamPush(const uint8_t *data, uint16_t size)
 {
     if ((data == NULL) || (size == 0U)) {
@@ -93,6 +116,13 @@ static void NetCtrl_StreamPush(const uint8_t *data, uint16_t size)
     net_ctrl_rx_bytes += (uint32_t)size;
 }
 
+/*
+ * Frame parser:
+ * - search SOF
+ * - verify type/length
+ * - verify CRC
+ * - decode payload and publish channels
+ */
 static void NetCtrl_ParseFrames(void)
 {
     while (net_ctrl_stream_len >= 4U) {
@@ -105,6 +135,7 @@ static void NetCtrl_ParseFrames(void)
         uint8_t i;
         const uint8_t *payload;
 
+        /* Step 1: find frame head in stream. */
         while ((head + 1U) < net_ctrl_stream_len) {
             if ((net_ctrl_stream_buf[head] == NET_CTRL_SOF1) &&
                 (net_ctrl_stream_buf[head + 1U] == NET_CTRL_SOF2)) {
@@ -113,6 +144,7 @@ static void NetCtrl_ParseFrames(void)
             head++;
         }
 
+        /* Keep trailing SOF1 for possible split frame, otherwise flush noise. */
         if ((head + 1U) >= net_ctrl_stream_len) {
             if ((net_ctrl_stream_len > 0U) &&
                 (net_ctrl_stream_buf[net_ctrl_stream_len - 1U] == NET_CTRL_SOF1)) {
@@ -124,17 +156,20 @@ static void NetCtrl_ParseFrames(void)
             break;
         }
 
+        /* Drop garbage before SOF. */
         if (head > 0U) {
             NetCtrl_StreamConsume(head);
             continue;
         }
 
+        /* Need full minimum frame length before deep parse. */
         if (net_ctrl_stream_len < NET_CTRL_FRAME_LEN) {
             break;
         }
 
+        /* Step 2: check fixed payload length and frame type. */
         payload_len = net_ctrl_stream_buf[2];
-        if ((payload_len != NET_CTRL_PAYLOAD_LEN) ||
+        if (((payload_len != NET_CTRL_PAYLOAD_LEN_LEGACY) && (payload_len != NET_CTRL_PAYLOAD_LEN)) ||
             (net_ctrl_stream_buf[3] != NET_CTRL_FRAME_TYPE_CHANNELS)) {
             net_ctrl_frame_format_err++;
             NetCtrl_StreamConsume(1U);
@@ -146,6 +181,7 @@ static void NetCtrl_ParseFrames(void)
             break;
         }
 
+        /* Step 3: validate CRC, consume 1 byte and resync on failure. */
         calc_crc = NetCtrl_Crc16Ccitt(&net_ctrl_stream_buf[2], (uint16_t)(2U + payload_len));
         recv_crc = NetCtrl_ReadLe16(&net_ctrl_stream_buf[frame_len - 2U]);
         if (calc_crc != recv_crc) {
@@ -154,9 +190,13 @@ static void NetCtrl_ParseFrames(void)
             continue;
         }
 
+        /* Step 4: decode channels and publish to RC layer. */
         payload = &net_ctrl_stream_buf[4];
         for (i = 0U; i < NET_CTRL_CHANNEL_COUNT; i++) {
             channels[i] = NetCtrl_ReadLeS16(&payload[2U + i * 2U]);
+        }
+        if (payload_len >= NET_CTRL_PAYLOAD_LEN) {
+            net_ctrl_yaw_raw = NetCtrl_ReadLeS16(&payload[NET_CTRL_YAW_OFFSET]);
         }
 
         RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
@@ -165,6 +205,12 @@ static void NetCtrl_ParseFrames(void)
     }
 }
 
+int16_t NetCtrl_GetYawRaw(void)
+{
+    return net_ctrl_yaw_raw;
+}
+
+/* Export parser counters for monitor task or serial debug print. */
 void NetCtrl_GetDebugCounters(uint32_t *rx_bytes,
                               uint32_t *frame_ok,
                               uint32_t *frame_crc_err,
@@ -191,6 +237,7 @@ void NetCtrl_GetDebugCounters(uint32_t *rx_bytes,
 
 
 
+/* Placeholder for IRQ priority setup (currently disabled). */
 void NVIC_Configuration(void)
 {
 //    HAL_NVIC_SetPriority(TIM2_IRQn, 0, 0);
@@ -204,6 +251,7 @@ void NVIC_Configuration(void)
 
 
 
+/* Start TIM2 base interrupt (configuration is generated elsewhere). */
 void Timer2_Init_Config(void)
 {
 //    TIM_ClockConfigTypeDef sClockSourceConfig = {0};
@@ -241,6 +289,7 @@ void Timer2_Init_Config(void)
 
 
 
+/* Bring up local peripherals required by W5500 stack. */
 void System_Initialization(void)
 {
 
@@ -257,6 +306,7 @@ void System_Initialization(void)
 
 
 
+/* Wrapper to keep legacy delay call-site API. */
 void Delay(unsigned int d)
 {
     HAL_Delay(d);
@@ -269,6 +319,7 @@ void Delay(unsigned int d)
 
 
 
+/* W5500 software init, safe return if chip is not present. */
 void W5500_Initialization(void)
 {
     if (W5500_Present == FALSE) {
@@ -295,6 +346,7 @@ void W5500_Initialization(void)
 
 
 
+/* Default network parameters for TCP client mode. */
 void Load_Net_Parameters_Client(void)
 {
 	Gateway_IP[0] = 192;
@@ -345,6 +397,7 @@ void Load_Net_Parameters_Client(void)
 
 
 
+/* Default network parameters for TCP server mode. */
 void Load_Net_Parameters_Server(void)
 {
 	Gateway_IP[0] = 192;
@@ -387,6 +440,7 @@ void Load_Net_Parameters_Server(void)
 
 
 
+/* Default network parameters for UDP mode. */
 void Load_Net_Parameters_UDP(void)
 {
 	Gateway_IP[0] = 192;
@@ -433,6 +487,7 @@ void Load_Net_Parameters_UDP(void)
 
 
 
+/* Maintain socket state machine and auto-recover from disconnect/error states. */
 void W5500_Socket_Set(void)
 {
 	/* If PHY link is down, keep socket closed and wait for cable/link recovery. */
@@ -500,6 +555,10 @@ void W5500_Socket_Set(void)
 
 
 
+/*
+ * Read one chunk from socket RX buffer and feed stream parser.
+ * This is the entry point called by communication task periodically.
+ */
 void Process_Socket_Data(SOCKET s)
 {
 	unsigned short size;
@@ -512,4 +571,3 @@ void Process_Socket_Data(SOCKET s)
 	NetCtrl_StreamPush(Rx_Buffer, (uint16_t)size);
 	NetCtrl_ParseFrames();
 }
-

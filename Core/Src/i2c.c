@@ -113,28 +113,28 @@ void HAL_I2C_MspDeInit(I2C_HandleTypeDef* i2cHandle)
 }
 
 /* USER CODE BEGIN 1 */
-//µÈ´ý
+//ï¿½È´ï¿½
 //unsigned char xgzp6847_wait(void)
 //{
 //    uint8_t write_data = 0x0A;
 //    uint8_t read_reg_30 = 0;
 //    
-//    // ·¢ËÍ²âÁ¿Ö¸Áî
+//    // ï¿½ï¿½ï¿½Í²ï¿½ï¿½ï¿½Ö¸ï¿½ï¿½
 //    if (HAL_I2C_Mem_Write(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &write_data, 1, 100) != HAL_OK)
 //        return 1;
 
-//    // Ñ­»·²éÑ¯×´Ì¬
-//    for(int i = 0; i < 10; i++) // ×î¶àµÈ 50ms
+//    // Ñ­ï¿½ï¿½ï¿½ï¿½Ñ¯×´Ì¬
+//    for(int i = 0; i < 10; i++) // ï¿½ï¿½ï¿½ï¿½ 50ms
 //    {
-//        // ¹Ø¼ü£º»»³É osDelay£¬ÈÃ³ö CPU ¸øµç»ú¿ØÖÆÈÎÎñ
+//        // ï¿½Ø¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ osDelayï¿½ï¿½ï¿½Ã³ï¿½ CPU ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
 //        osDelay(5); 
 //        
 //        if (HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &read_reg_30, 1, 100) == HAL_OK)
 //        {
-//            if ((read_reg_30 & 0x08) == 0) return 0; // ×ª»»Íê³É
+//            if ((read_reg_30 & 0x08) == 0) return 0; // ×ªï¿½ï¿½ï¿½ï¿½ï¿½
 //        }
 //    }
-//    return 1; // ³¬Ê±
+//    return 1; // ï¿½ï¿½Ê±
 //}
 unsigned char xgzp6847_wait(void)
 {
@@ -142,24 +142,24 @@ unsigned char xgzp6847_wait(void)
     uint8_t read_reg_30 = 0;
     HAL_StatusTypeDef ret;
     
-    // 1. ²âÊÔ·¢ËÍ
+    // 1. ï¿½ï¿½ï¿½Ô·ï¿½ï¿½ï¿½
     ret = HAL_I2C_Mem_Write(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &write_data, 1, 100);
     
-    // ================= ºËÐÄÐÞ¸´Âß¼­ =================
-    if (ret == HAL_BUSY) { // Èç¹ûµÈÓÚ 2
-        printf("I2C is BUSY! Forcing hardware reset...\r\n");
+    // ================= ï¿½ï¿½ï¿½ï¿½ï¿½Þ¸ï¿½ï¿½ß¼ï¿½ =================
+    if (ret == HAL_BUSY) { // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ 2
+        // printf("I2C is BUSY! Forcing hardware reset...\r\n");
         
-        // Ç¿ÖÆ¸´Î» I2C1 Ó²¼þ£¨Ïàµ±ÓÚ°Îµôµ¥Æ¬»úÄÚ²¿ I2C ÍâÉèµÄµçÔ´£©
+        // Ç¿ï¿½Æ¸ï¿½Î» I2C1 Ó²ï¿½ï¿½ï¿½ï¿½ï¿½àµ±ï¿½Ú°Îµï¿½ï¿½ï¿½Æ¬ï¿½ï¿½ï¿½Ú²ï¿½ I2C ï¿½ï¿½ï¿½ï¿½Äµï¿½Ô´ï¿½ï¿½
         __HAL_RCC_I2C1_FORCE_RESET();
-        vTaskDelay(pdMS_TO_TICKS(2)); // µÈËü¶Ïµç¶ÏÍ¸
+        vTaskDelay(pdMS_TO_TICKS(2)); // ï¿½ï¿½ï¿½ï¿½ï¿½Ïµï¿½ï¿½Í¸
         
-        // ÊÍ·Å¸´Î»£¨ÖØÐÂÍ¨µç£©
+        // ï¿½Í·Å¸ï¿½Î»ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Í¨ï¿½ç£©
         __HAL_RCC_I2C1_RELEASE_RESET();
         
-        // ÖØÐÂ³õÊ¼»¯ I2C (µ÷ÓÃÄã×îÉÏÃæÄÇ¸öÃ»É¾µÄ³õÊ¼»¯º¯Êý)
+        // ï¿½ï¿½ï¿½Â³ï¿½Ê¼ï¿½ï¿½ I2C (ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ç¸ï¿½Ã»É¾ï¿½Ä³ï¿½Ê¼ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½)
         MX_I2C1_Init();
         
-        return 1; // Õâ´ÎÏÈ·µ»ØÊ§°Ü£¬Ìø¹ý±¾´Î¶ÁÈ¡£¬ÈÃ while Ñ­»·ÖØÐÂÀ´¹ý
+        return 1; // ï¿½ï¿½ï¿½ï¿½È·ï¿½ï¿½ï¿½Ê§ï¿½Ü£ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Î¶ï¿½È¡ï¿½ï¿½ï¿½ï¿½ while Ñ­ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½
     }
     // ===============================================
 
@@ -168,51 +168,51 @@ unsigned char xgzp6847_wait(void)
         return 1; 
     }
 
-    // 2. Õý³£ÑÓÊ±µÈ´ý×ª»»
+    // 2. ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê±ï¿½È´ï¿½×ªï¿½ï¿½
     vTaskDelay(pdMS_TO_TICKS(25)); 
     
-    // 3. ¶ÁÈ¡×´Ì¬
+    // 3. ï¿½ï¿½È¡×´Ì¬
     ret = HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &read_reg_30, 1, 100);
     if (ret != HAL_OK) {
-        printf("I2C Read Error: %d\r\n", ret);
+        // printf("I2C Read Error: %d\r\n", ret);
         return 1;
     }
     
-    // 4. ÅÐ¶Ï×´Ì¬
+    // 4. ï¿½Ð¶ï¿½×´Ì¬
     if ((read_reg_30 & 0x08) == 0) {
-        return 0; // ³É¹¦
+        return 0; // ï¿½É¹ï¿½
     } else {
-        printf("Sensor is still busy (0x30 = %02X)\r\n", read_reg_30);
+        // printf("Sensor is still busy (0x30 = %02X)\r\n", read_reg_30);
         return 1;
     }
 }
-//²âÑ¹²î
+//ï¿½ï¿½Ñ¹ï¿½ï¿½
 int xgzp6847_read_pressure(void)
 {
     uint8_t pressure_raw[3];
-    // 1. ¶ÁÈ¡ 3 ¸ö×Ö½Ú
+    // 1. ï¿½ï¿½È¡ 3 ï¿½ï¿½ï¿½Ö½ï¿½
     HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x06, I2C_MEMADD_SIZE_8BIT, pressure_raw, 3, 100);
 
-    // 2. Æ´´Õ³É 24 Î»Ô­Ê¼Êý¾Ý
+    // 2. Æ´ï¿½Õ³ï¿½ 24 Î»Ô­Ê¼ï¿½ï¿½ï¿½ï¿½
     uint32_t adc_raw = (pressure_raw[0] << 16) | (pressure_raw[1] << 8) | pressure_raw[2];
 
-    // 3. ´¦Àí 24 Î»ÓÐ·ûºÅÊý£¨ºËÐÄÐÞ¸Ä£©
+    // 3. ï¿½ï¿½ï¿½ï¿½ 24 Î»ï¿½Ð·ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Þ¸Ä£ï¿½
     int32_t pressure_adc;
     if (adc_raw & 0x800000) {
-        // Èç¹û×î¸ßÎ»(µÚ23Î»)ÊÇ1£¬ËµÃ÷ÊÇ¸ºÊý£¬½øÐÐ·ûºÅÎ»À©Õ¹
+        // ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Î»(ï¿½ï¿½23Î»)ï¿½ï¿½1ï¿½ï¿½Ëµï¿½ï¿½ï¿½Ç¸ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ð·ï¿½ï¿½ï¿½Î»ï¿½ï¿½Õ¹
         pressure_adc = (int32_t)(adc_raw | 0xFF000000); 
     } else {
-        // ÕýÊý
+        // ï¿½ï¿½ï¿½ï¿½
         pressure_adc = (int32_t)adc_raw;
     }
 
-    // 4. ¼ÆËãÊµ¼ÊÑ¹Á¦ (kPa)
+    // 4. ï¿½ï¿½ï¿½ï¿½Êµï¿½ï¿½Ñ¹ï¿½ï¿½ (kPa)
     int final_pressure = (pressure_adc / 4 - OFFSET)/1000; 
 
     return final_pressure; 
 }
 
-//²âÎÂ¶È
+//ï¿½ï¿½ï¿½Â¶ï¿½
 short xgzp6847_read_temperature(void)
 {
 	uint8_t temperature_raw[2];
@@ -229,7 +229,7 @@ short xgzp6847_read_temperature(void)
 		temperature_adc = temperature_adc / 256;
 	}
 	
-	return temperature_adc;	/* °C */
+	return temperature_adc;	/* ï¿½C */
 
 }
 

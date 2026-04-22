@@ -554,7 +554,7 @@ void PressureSensorTaskFunction(void *argument)
             g_current_pressure = xgzp6847_read_pressure();
             g_current_temperature = xgzp6847_read_temperature();
           
-			printf("pressure: %6d  temperature:%3d\r\n", g_current_pressure,  g_current_temperature);	
+			/* keep silent: monitor task prints NET yaw only */
             // 3. 可以在这里添加吸盘判定逻辑
             // 比如：如果压力小于 -60kPa，点亮一个 LED 或设置一个标志位
         }
@@ -583,26 +583,15 @@ void SystemMonitorTaskFunction(void *argument)
 //	 printf("=== 系统启动 CAN 状态 ===\n");
 //    Simple_CAN_Check();
   ///////////////////////////
-  uint8_t imu_inited = 0U;
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
-    if (imu_inited == 0U) {
-      DMIMU_CAN_Init(DMIMU_CAN_ID, DMIMU_MST_ID, DMIMU_CAN_HANDLE);
-      imu_inited = 1U;
-    }
 
-    /* 只请求欧拉角，避免请求过多导致邮箱拥塞丢包 */
-    DMIMU_CAN_RequestEuler();
+    /* 只打印网口解析出的航向角原始值 */
+    int16_t net_yaw_raw = NetCtrl_GetYawRaw();
+    printf("%d\r\n", (int)net_yaw_raw);
 
-    float pitch = 0.0f, yaw = 0.0f, roll = 0.0f;
-    uint8_t euler_ok = DMIMU_CAN_GetEuler(&pitch, &yaw, &roll);
-    uint8_t imu_online = DMIMU_CAN_IsOnline(500U);
-
-//    printf("IMU online:%u e:%u | roll:%.2f pitch:%.2f yaw:%.2f\r\n",
-//        (unsigned int)imu_online, (unsigned int)euler_ok,
-//        (double)roll, (double)pitch, (double)yaw);
-      osDelay(MONITOR_TASK_PERIOD_MS);
+    osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
 }
