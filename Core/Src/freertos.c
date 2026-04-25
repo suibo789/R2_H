@@ -42,6 +42,7 @@
 #include "auto_control.h"
 #include "W5500_USER.h"  // 添加W5500头文件
 #include "i2C.h"
+#include "IMU_PID.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -461,12 +462,18 @@ void MotorControlTaskFunction(void *argument) {
         {
             float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // 前后比例（-1~1）
             float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // 左右平移比例（-1~1）
-            float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // 旋转比例（-1~1）
 
+//imu调试
+
+        IMU_PID_SetTargetCdeg(RC_Receive_ch(9)*10);
+        // IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(),0.01);
+            float rc_vw = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(),0.01);  // 
+            // float rc_vw = (RC_Receive_ch(CH_VW) - 0)/ 600.0f;
             // 映射为实际速度（乘以最大速度限制）
             vx = rc_vx * MAX_LINEAR_SPEED;    // 前后速度（正：前，负：后）
             vy = rc_vy * MAX_LINEAR_SPEED;    // 左右平移速度（正：右，负：左）
-            vw = rc_vw * MAX_ANGULAR_SPEED;   // 旋转角速度（正：顺时针，负：逆时针）
+            vw = rc_vw * MAX_LINEAR_SPEED;   // 调试
+            // vw = rc_vw * MAX_ANGULAR_SPEED;   // 旋转角速度（正：顺时针，负：逆时针）
         }
 
         // --------------------------
@@ -523,6 +530,8 @@ void MotorControlTaskFunction(void *argument) {
         for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) {
             motor3508_group.motors[i].target_speed = 0;
         }
+
+
 
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
@@ -590,6 +599,8 @@ void SystemMonitorTaskFunction(void *argument)
     /* 只打印网口解析出的航向角原始值 */
     int16_t net_yaw_raw = NetCtrl_GetYawRaw();
     printf("%d\r\n", (int)net_yaw_raw);
+    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d \r\n",
+    RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9));
 
     osDelay(MONITOR_TASK_PERIOD_MS);
   }

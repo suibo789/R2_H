@@ -475,6 +475,16 @@
               <FilePath>..\Core\Src\W5500_USER.c</FilePath>
             </File>
             <File>
+              <FileName>IMU_PID.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\IMU_PID.c</FilePath>
+            </File>
+            <File>
+              <FileName>IMU_PID.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Core\Inc\IMU_PID.h</FilePath>
+            </File>
+            <File>
               <FileName>auto_control.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Core\Src\auto_control.c</FilePath>

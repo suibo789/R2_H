@@ -590,12 +590,7 @@ void ELRSDataProcess(const uint8_t *rdata)
         rc_ch[8] = 3;
     }
 
-    if (rc_ch[9] == 191) {
-        rc_ch[9] = 1;
-    } else if (rc_ch[9] == 1792) {
-        rc_ch[9] = 3;
-    }
-
+    rc_ch[9] -= 992;
     rc_seen_once = 1U;
     rc_last_update_tick = HAL_GetTick();
     RC_UpdateInputSource();

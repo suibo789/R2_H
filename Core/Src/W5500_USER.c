@@ -199,7 +199,7 @@ static void NetCtrl_ParseFrames(void)
             net_ctrl_yaw_raw = NetCtrl_ReadLeS16(&payload[NET_CTRL_YAW_OFFSET]);
         }
 
-        RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
+        // RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
         net_ctrl_frame_ok++;
         NetCtrl_StreamConsume(frame_len);
     }
