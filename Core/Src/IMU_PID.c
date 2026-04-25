@@ -80,6 +80,12 @@ float IMU_PID_UpdateYaw(int16_t yaw_now_cdeg, float dt_s)
         dt_s = 0.01f;
     }
 
+    /* Target=0 is treated as PID disabled mode. */
+    if (s_target_cdeg == 0) {
+        IMU_PID_Reset();
+        return 0.0f;
+    }
+
     s_integral += (float)err_cdeg * dt_s;
     s_integral = IMU_PID_ClampFloat(s_integral, -IMU_PID_INTEGRAL_LIMIT, IMU_PID_INTEGRAL_LIMIT);
 
@@ -93,4 +99,3 @@ float IMU_PID_UpdateYaw(int16_t yaw_now_cdeg, float dt_s)
     s_last_err_cdeg = err_cdeg;
     return out;
 }
-

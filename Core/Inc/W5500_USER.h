@@ -24,6 +24,7 @@ void Process_Socket_Data(SOCKET s);
 
 /* Latest yaw value from NET frame payload (raw int16). */
 int16_t NetCtrl_GetYawRaw(void);
+uint32_t NetCtrl_GetAgeMs(void);
 
 /* NET control parser debug counters. */
 void NetCtrl_GetDebugCounters(uint32_t *rx_bytes, uint32_t *frame_ok, uint32_t *frame_crc_err, uint32_t *frame_format_err);

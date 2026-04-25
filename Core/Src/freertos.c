@@ -60,6 +60,7 @@
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
+#define NET_CTRL_TIMEOUT_MS        150U
 
 /* DM-IMU CAN 配置（按实物ID/接线修改） */
 #define DMIMU_CAN_ID               0x01U
@@ -94,6 +95,8 @@ volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
 volatile uint32_t target_angleID11 = 0;
 volatile uint32_t target_angleID12 = 0;
+/* 上位机下发的目标航向角（单位：0.01°，即 cdeg）。由 W5500 解析线程更新。 */
+volatile int16_t g_host_target_yaw_cdeg = 0;
 /* 存储气压和温度的全局变量（方便其他任务调用） */
 volatile int32_t g_current_pressure = 0;
 volatile int16_t g_current_temperature = 0;
@@ -293,7 +296,6 @@ void MotorControlTaskFunction(void *argument) {
   // 4. 遥控器通道映射（根据实际遥控器定义）
   #define CH_VX 2   // 前后速度通道（ch[2]）
   #define CH_VY 0   // 左右平移通道（ch[0]）
-  #define CH_VW 3   // 旋转角速度通道（ch[3]）
 
     TickType_t xLastWakeTime;
     TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
@@ -462,27 +464,31 @@ void MotorControlTaskFunction(void *argument) {
         {
             float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // 前后比例（-1~1）
             float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // 左右平移比例（-1~1）
-
-//imu调试
-
-        IMU_PID_SetTargetCdeg(RC_Receive_ch(9)*10);
-        // IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(),0.01);
-            float rc_vw = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(),0.01);  // 
-            // float rc_vw = (RC_Receive_ch(CH_VW) - 0)/ 600.0f;
+            int16_t yaw_target_cdeg = g_host_target_yaw_cdeg; // 来自上位机的目标航向角
+            float pid_vw; // 航向角PID输出(rad/s)
+            uint32_t net_age_ms = NetCtrl_GetAgeMs();
+            //航向角pid超时保护
+            if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
+                IMU_PID_SetTargetCdeg(yaw_target_cdeg);
+                pid_vw = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(), 0.01f);
+            } else {
+                IMU_PID_SetTargetCdeg(0);
+                IMU_PID_Reset();
+                pid_vw = 0.0f;
+            }
             // 映射为实际速度（乘以最大速度限制）
             vx = rc_vx * MAX_LINEAR_SPEED;    // 前后速度（正：前，负：后）
             vy = rc_vy * MAX_LINEAR_SPEED;    // 左右平移速度（正：右，负：左）
-            vw = rc_vw * MAX_LINEAR_SPEED;   // 调试
-            // vw = rc_vw * MAX_ANGULAR_SPEED;   // 旋转角速度（正：顺时针，负：逆时针）
+            vw = pid_vw;
         }
 
         // --------------------------
         // 步骤2：计算四个轮子的目标线速度（m/s）
         // --------------------------
-        wheel_speed[0] = vx + vy + vw; // * WHEEL_ROT_RADIUS;  // 左前
-        wheel_speed[1] = vx - vy + vw; // * WHEEL_ROT_RADIUS;  // 右前
-        wheel_speed[2] = vx - vy - vw; // * WHEEL_ROT_RADIUS;  // 左后
-        wheel_speed[3] = vx + vy - vw; // * WHEEL_ROT_RADIUS;  // 右后
+        wheel_speed[0] = vx + vy + vw * WHEEL_ROT_RADIUS;  // 左前
+        wheel_speed[1] = vx - vy + vw * WHEEL_ROT_RADIUS;  // 右前
+        wheel_speed[2] = vx - vy - vw * WHEEL_ROT_RADIUS;  // 左后
+        wheel_speed[3] = vx + vy - vw * WHEEL_ROT_RADIUS;  // 右后
 
         // --------------------------
         // 步骤3：将轮子线速度转换为电机转速（dps）

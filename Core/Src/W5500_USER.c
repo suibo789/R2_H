@@ -2,9 +2,13 @@
 
 
 #include "stm32f4xx.h"
+#include "stm32f4xx_hal.h"
 #include "W5500.h"
 #include <string.h>
 #include "rc.h"
+
+/* 上位机目标航向角（cdeg），由控制线程在 freertos.c 中使用 */
+extern volatile int16_t g_host_target_yaw_cdeg;
 
 /*
  * W5500_USER receive pipeline
@@ -16,7 +20,8 @@
  * Custom frame format:
  * [0] SOF1(0xA5), [1] SOF2(0x5A), [2] payload_len, [3] frame_type
  * Legacy payload: [4..5] seq + [6..25] ch[10], then crc16.
- * Extended payload: [4..5] seq + [6..25] ch[10] + [26..27] yaw, then crc16.
+ * Extended payload(v1): [4..5] seq + [6..25] ch[10] + [26..27] yaw, then crc16.
+ * Extended payload(v2): [4..5] seq + [6..25] ch[10] + [26..27] yaw + [28..29] target_yaw, then crc16.
  */
 
 /* Periodic counters used by timer/telemetry paths. */
@@ -35,8 +40,10 @@ extern void Error_Handler(void);
 #define NET_CTRL_CHANNEL_COUNT       10U
 #define NET_CTRL_PAYLOAD_LEN_LEGACY  (2U + NET_CTRL_CHANNEL_COUNT * 2U)      /* seq + ch[10] */
 #define NET_CTRL_PAYLOAD_LEN         (2U + NET_CTRL_CHANNEL_COUNT * 2U + 2U) /* seq + ch[10] + yaw */
+#define NET_CTRL_PAYLOAD_LEN_V2      (NET_CTRL_PAYLOAD_LEN + 2U)              /* seq + ch[10] + yaw + target_yaw */
 #define NET_CTRL_YAW_OFFSET          (2U + NET_CTRL_CHANNEL_COUNT * 2U)
-#define NET_CTRL_FRAME_LEN           (2U + 1U + 1U + NET_CTRL_PAYLOAD_LEN + 2U)
+#define NET_CTRL_TARGET_YAW_OFFSET   (NET_CTRL_YAW_OFFSET + 2U)
+#define NET_CTRL_FRAME_LEN_MIN       (2U + 1U + 1U + NET_CTRL_PAYLOAD_LEN_LEGACY + 2U)
 #define NET_CTRL_STREAM_BUF_SIZE     512U
 
 /* Stream parser state and debug counters. */
@@ -47,6 +54,8 @@ static volatile uint32_t net_ctrl_frame_ok = 0U;
 static volatile uint32_t net_ctrl_frame_crc_err = 0U;
 static volatile uint32_t net_ctrl_frame_format_err = 0U;
 static volatile int16_t net_ctrl_yaw_raw = 0;
+static volatile uint32_t net_ctrl_last_update_tick = 0U;
+static volatile uint8_t net_ctrl_seen_once = 0U;
 
 /* Read little-endian uint16 from byte pointer. */
 static uint16_t NetCtrl_ReadLe16(const uint8_t *p)
@@ -163,13 +172,15 @@ static void NetCtrl_ParseFrames(void)
         }
 
         /* Need full minimum frame length before deep parse. */
-        if (net_ctrl_stream_len < NET_CTRL_FRAME_LEN) {
+        if (net_ctrl_stream_len < NET_CTRL_FRAME_LEN_MIN) {
             break;
         }
 
         /* Step 2: check fixed payload length and frame type. */
         payload_len = net_ctrl_stream_buf[2];
-        if (((payload_len != NET_CTRL_PAYLOAD_LEN_LEGACY) && (payload_len != NET_CTRL_PAYLOAD_LEN)) ||
+        if (((payload_len != NET_CTRL_PAYLOAD_LEN_LEGACY) &&
+             (payload_len != NET_CTRL_PAYLOAD_LEN) &&
+             (payload_len != NET_CTRL_PAYLOAD_LEN_V2)) ||
             (net_ctrl_stream_buf[3] != NET_CTRL_FRAME_TYPE_CHANNELS)) {
             net_ctrl_frame_format_err++;
             NetCtrl_StreamConsume(1U);
@@ -198,6 +209,13 @@ static void NetCtrl_ParseFrames(void)
         if (payload_len >= NET_CTRL_PAYLOAD_LEN) {
             net_ctrl_yaw_raw = NetCtrl_ReadLeS16(&payload[NET_CTRL_YAW_OFFSET]);
         }
+        if (payload_len >= NET_CTRL_PAYLOAD_LEN_V2) {
+            g_host_target_yaw_cdeg = NetCtrl_ReadLeS16(&payload[NET_CTRL_TARGET_YAW_OFFSET]);
+        } else {
+            g_host_target_yaw_cdeg = 0;
+        }
+        net_ctrl_last_update_tick = HAL_GetTick();
+        net_ctrl_seen_once = 1U;
 
         // RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
         net_ctrl_frame_ok++;
@@ -208,6 +226,14 @@ static void NetCtrl_ParseFrames(void)
 int16_t NetCtrl_GetYawRaw(void)
 {
     return net_ctrl_yaw_raw;
+}
+
+uint32_t NetCtrl_GetAgeMs(void)
+{
+    if (net_ctrl_seen_once == 0U) {
+        return 0xFFFFFFFFU;
+    }
+    return (uint32_t)(HAL_GetTick() - net_ctrl_last_update_tick);
 }
 
 /* Export parser counters for monitor task or serial debug print. */
@@ -556,18 +582,52 @@ void W5500_Socket_Set(void)
 
 
 /*
- * Read one chunk from socket RX buffer and feed stream parser.
- * This is the entry point called by communication task periodically.
+ * ----------------------------------------------------------------------------
+ * 函数名：Process_Socket_Data
+ * 作用：
+ * 1) 从指定 Socket 的 W5500 接收缓存中，读取“当前已到达的一段字节流”
+ * 2) 将这段字节流推入本地流缓冲（net_ctrl_stream_buf）
+ * 3) 触发协议解析器做“找帧头 + 长度校验 + CRC校验 + 字段解码”
+ *
+ * 为什么叫“chunk（一段）”而不是“一帧”：
+ * - TCP 是字节流，不保证应用层一帧对应一次读取
+ * - 一次读取可能是：半帧 / 一整帧 / 多帧粘在一起
+ * - 所以必须先入流缓冲，再由 NetCtrl_ParseFrames() 负责拆包
+ *
+ * 调用时机：
+ * - 由通信任务周期调用（也可能在中断触发条件下进入）
+ * - 见 freertos 通信线程中的 Process_Socket_Data(0)
+ *
+ * 关键约定：
+ * - 本函数不直接解析业务字段（如 ch、yaw、target），仅做“搬运+触发解析”
+ * - 若本次未读到数据（size==0），立即返回，避免空转
+ * ----------------------------------------------------------------------------
  */
 void Process_Socket_Data(SOCKET s)
 {
+	/* size 表示“本次从 W5500 RX 缓冲实际取出的字节数”。
+	   注意：它不是协议帧长度，只是一次读取量。 */
 	unsigned short size;
+
+	/* 从指定 Socket 读取数据到 Rx_Buffer。
+	   - 内部会根据硬件接收指针读走可用字节
+	   - 返回 0 表示当前没有新数据可读 */
 	size = Read_SOCK_Data_Buffer(s, Rx_Buffer);
+
+	/* 没有新数据：直接退出，等待下一次调度。 */
 	if (size == 0U)
 	{
 		return;
 	}
 
+	/* 把本次读到的字节流追加进“协议流缓冲”。
+	   这里仅做缓存拼接，不做协议解释。 */
 	NetCtrl_StreamPush(Rx_Buffer, (uint16_t)size);
+
+	/* 尝试从流缓冲中解析完整帧：
+	   - 找 SOF（帧头）
+	   - 校验 payload_len/type
+	   - 校验 CRC16
+	   - 解析字段并更新全局状态 */
 	NetCtrl_ParseFrames();
 }
