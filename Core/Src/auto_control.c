@@ -10,8 +10,29 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
 #define AUTO_HEIGHT_END_MM          75U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
-#define AUTO_POLL_DELAY_MS          10U      /* 轮询周期（ms） */
 #define AUTO_CYLINDER_SETTLE_MS     6000U     /* PF1 置位后的建立时间（ms） */
+
+typedef enum
+{
+    AUTO_LIFT_IDLE = 0,
+    AUTO_LIFT_WAIT_SETTLE,
+    AUTO_LIFT_WAIT_DROP
+} AutoLiftState_t;
+
+typedef enum
+{
+    AUTO_DOWN_IDLE = 0,
+    AUTO_DOWN_WAIT_LOW,
+    AUTO_DOWN_BACKING,
+    AUTO_DOWN_WAIT_CYL_SETTLE,
+    AUTO_DOWN_WAIT_STOP
+} AutoDownState_t;
+
+static AutoLiftState_t s_lift_state = AUTO_LIFT_IDLE;
+static AutoDownState_t s_down_state = AUTO_DOWN_IDLE;
+static uint32_t s_lift_state_tick = 0U;
+static uint32_t s_down_state_tick = 0U;
+static uint8_t s_lift_started_drop_detect = 0U;
 
 /*
  * 内部单通道边沿检测：
@@ -66,52 +87,17 @@ uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
 {
-    uint8_t started_drop_detect = 0U;
-
-    /* 1) 打开升降气缸 */
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-    motor3508_group.motors[4].target_speed = 0;
-
-    /* 给气缸预留建立时间：让出 CPU，不阻塞 RTOS 调度 */
-#if (AUTO_CYLINDER_SETTLE_MS > 0U)
-    vTaskDelay(pdMS_TO_TICKS(AUTO_CYLINDER_SETTLE_MS));
-#endif
-
-    /* 2) ID5 负向半速运行 */
-    motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
-
-    /* 3) 等待高度从起始阈值下降到结束阈值 */
-    while (1)
+    /* 最小改动：将原阻塞流程改为“触发后由 AutoControl_Process 周期推进” */
+    if ((s_lift_state != AUTO_LIFT_IDLE) || (s_down_state != AUTO_DOWN_IDLE))
     {
-        uint16_t height_mm = tinyf6_distance;
-
-        if (started_drop_detect == 0U)
-        {
-            if (height_mm >= AUTO_HEIGHT_START_MM)
-            {
-                started_drop_detect = 1U;
-            }
-        }
-        else
-        {
-            if (height_mm <= AUTO_HEIGHT_END_MM)
-            {
-                break;
-            }
-        }
-
-        /* 在等待过程中持续执行电机控制输出 */
-        Motor3508_AngleControl();
-        Motor3508_SpeedControl();
-        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
+        return;
     }
 
-    /* 4) 关闭升降气缸 */
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-
-    /* 安全处理：结束后停止 ID5 */
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
     motor3508_group.motors[4].target_speed = 0;
-    Motor3508_SpeedControl();
+    s_lift_started_drop_detect = 0U;
+    s_lift_state_tick = HAL_GetTick();
+    s_lift_state = AUTO_LIFT_WAIT_SETTLE;
 }
 
 /*
@@ -123,54 +109,124 @@ void AutoControl_RunLiftUntilHeightDrop(void)
  */
 void AutoControl_RunDownstairs(void)
 {
+    if ((s_down_state != AUTO_DOWN_IDLE) || (s_lift_state != AUTO_LIFT_IDLE))
+    {
+        return;
+    }
+    s_down_state = AUTO_DOWN_WAIT_LOW;
+}
+
+void AutoControl_Process(void)
+{
     const int16_t chassis_back_speed = -500; /* 5000 的 1/10 负值 */
     const int16_t id5_half_pos_speed = 2500; /* ID5 正向半速 */
+    uint32_t now = HAL_GetTick();
 
-    /* 1) 等待红外高度 < 75mm */
-    while (tinyf6_distance >= AUTO_HEIGHT_END_MM)
+    switch (s_lift_state)
     {
-        Motor3508_AngleControl();
-        Motor3508_SpeedControl();
-        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
-    }
+        case AUTO_LIFT_IDLE:
+            break;
 
-    /* 2) 底盘倒退 */
-    for (int i = 0; i < 4; i++)
-    {
-        motor3508_group.motors[i].target_speed = chassis_back_speed;
-    }
+        case AUTO_LIFT_WAIT_SETTLE:
+            /* 建立时间内持续保持 ID5 停止，避免被主循环其他逻辑改写 */
+            motor3508_group.motors[4].target_speed = 0;
+            if ((uint32_t)(now - s_lift_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
+            {
+                motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
+                s_lift_state = AUTO_LIFT_WAIT_DROP;
+            }
+            break;
 
-    while (tinyf6_distance <= AUTO_HEIGHT_START_MM)
-    {
-        Motor3508_AngleControl();
-        Motor3508_SpeedControl();
-        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
-    }
-
-    /* 3) 打开气缸 + ID5 正向半速 */
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
-    motor3508_group.motors[4].target_speed = id5_half_pos_speed;
-
-    while (1)
-    {
-        /* TODO：3号红外传感器检测到高度大于250时执行*/
-        uint8_t stop_condition_met = (tinyf3_distance > 250U) ? 1U : 0U;
-        if (stop_condition_met != 0U)
+        case AUTO_LIFT_WAIT_DROP:
         {
+            uint16_t height_mm = tinyf6_distance;
+            /* 上楼流程执行期间，每周期持续写入 ID5 自动速度 */
+            motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
+            if (s_lift_started_drop_detect == 0U)
+            {
+                if (height_mm >= AUTO_HEIGHT_START_MM)
+                {
+                    s_lift_started_drop_detect = 1U;
+                }
+            }
+            else if (height_mm <= AUTO_HEIGHT_END_MM)
+            {
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+                motor3508_group.motors[4].target_speed = 0;
+                s_lift_state = AUTO_LIFT_IDLE;
+            }
             break;
         }
 
-        Motor3508_AngleControl();
-        Motor3508_SpeedControl();
-        vTaskDelay(pdMS_TO_TICKS(AUTO_POLL_DELAY_MS));
+        default:
+            s_lift_state = AUTO_LIFT_IDLE;
+            break;
     }
 
-    /* 4) 关闭气缸并停止小轮/底盘 */
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
-    motor3508_group.motors[4].target_speed = 0;
-    for (int i = 0; i < 4; i++)
+    switch (s_down_state)
     {
-        motor3508_group.motors[i].target_speed = 0;
+        case AUTO_DOWN_IDLE:
+            break;
+
+        case AUTO_DOWN_WAIT_LOW:
+            if (tinyf6_distance < AUTO_HEIGHT_END_MM)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    motor3508_group.motors[i].target_speed = chassis_back_speed;
+                }
+                s_down_state = AUTO_DOWN_BACKING;
+            }
+            break;
+
+        case AUTO_DOWN_BACKING:
+            /* 下楼倒退阶段，每周期持续保持底盘倒退速度 */
+            for (int i = 0; i < 4; i++)
+            {
+                motor3508_group.motors[i].target_speed = chassis_back_speed;
+            }
+            if (tinyf6_distance > AUTO_HEIGHT_START_MM)
+            {
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+                s_down_state_tick = now;
+                s_down_state = AUTO_DOWN_WAIT_CYL_SETTLE;
+            }
+            break;
+
+        case AUTO_DOWN_WAIT_CYL_SETTLE:
+            /* 与上楼共用同一气缸建立时间：PF1 拉高后先等待，再进入后续动作 */
+            for (int i = 0; i < 4; i++)
+            {
+                motor3508_group.motors[i].target_speed = chassis_back_speed;
+            }
+            if ((uint32_t)(now - s_down_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
+            {
+                motor3508_group.motors[4].target_speed = id5_half_pos_speed;
+                s_down_state = AUTO_DOWN_WAIT_STOP;
+            }
+            break;
+
+        case AUTO_DOWN_WAIT_STOP:
+            /* 等待停止条件期间，持续保持“底盘倒退 + ID5 正向半速” */
+            for (int i = 0; i < 4; i++)
+            {
+                motor3508_group.motors[i].target_speed = chassis_back_speed;
+            }
+            motor3508_group.motors[4].target_speed = id5_half_pos_speed;
+            if (tinyf3_distance > 250U)
+            {
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+                motor3508_group.motors[4].target_speed = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    motor3508_group.motors[i].target_speed = 0;
+                }
+                s_down_state = AUTO_DOWN_IDLE;
+            }
+            break;
+
+        default:
+            s_down_state = AUTO_DOWN_IDLE;
+            break;
     }
-    Motor3508_SpeedControl();
 }

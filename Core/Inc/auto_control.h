@@ -36,6 +36,9 @@ void AutoControl_RunDownstairs(void);
 /* 自动抬升流程 */
 void AutoControl_RunLiftUntilHeightDrop(void);
 
+/* 自动流程非阻塞推进（在控制任务周期调用） */
+void AutoControl_Process(void);
+
 #ifdef __cplusplus
 }
 #endif

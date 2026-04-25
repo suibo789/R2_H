@@ -539,6 +539,7 @@ void MotorControlTaskFunction(void *argument) {
 
 
 
+        AutoControl_Process();
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
 
