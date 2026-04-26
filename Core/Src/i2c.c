@@ -113,106 +113,84 @@ void HAL_I2C_MspDeInit(I2C_HandleTypeDef* i2cHandle)
 }
 
 /* USER CODE BEGIN 1 */
-//�ȴ�
-//unsigned char xgzp6847_wait(void)
-//{
-//    uint8_t write_data = 0x0A;
-//    uint8_t read_reg_30 = 0;
-//    
-//    // ���Ͳ���ָ��
-//    if (HAL_I2C_Mem_Write(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &write_data, 1, 100) != HAL_OK)
-//        return 1;
-
-//    // ѭ����ѯ״̬
-//    for(int i = 0; i < 10; i++) // ���� 50ms
-//    {
-//        // �ؼ������� osDelay���ó� CPU �������������
-//        osDelay(5); 
-//        
-//        if (HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &read_reg_30, 1, 100) == HAL_OK)
-//        {
-//            if ((read_reg_30 & 0x08) == 0) return 0; // ת�����
-//        }
-//    }
-//    return 1; // ��ʱ
-//}
+//等待
 unsigned char xgzp6847_wait(void)
 {
     uint8_t write_data = 0x0A;
     uint8_t read_reg_30 = 0;
     HAL_StatusTypeDef ret;
     
-    // 1. ���Է���
+  // 1. 测试发送
     ret = HAL_I2C_Mem_Write(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &write_data, 1, 100);
     
-    // ================= �����޸��߼� =================
-    if (ret == HAL_BUSY) { // ������� 2
+    // ================= 核心修复逻辑 =================
+    if (ret == HAL_BUSY) {  // 如果等于 2
         // printf("I2C is BUSY! Forcing hardware reset...\r\n");
         
-        // ǿ�Ƹ�λ I2C1 Ӳ�����൱�ڰε���Ƭ���ڲ� I2C ����ĵ�Դ��
+        // 强制复位 I2C1 硬件（相当于拔掉单片机内部 I2C 外设的电源）
         __HAL_RCC_I2C1_FORCE_RESET();
-        vTaskDelay(pdMS_TO_TICKS(2)); // �����ϵ��͸
+        vTaskDelay(pdMS_TO_TICKS(2)); // 等它断电断透
         
-        // �ͷŸ�λ������ͨ�磩
+       // 释放复位（重新通电）
         __HAL_RCC_I2C1_RELEASE_RESET();
         
-        // ���³�ʼ�� I2C (�������������Ǹ�ûɾ�ĳ�ʼ������)
+       // 重新初始化 I2C (调用你最上面那个没删的初始化函数)
         MX_I2C1_Init();
         
-        return 1; // ����ȷ���ʧ�ܣ��������ζ�ȡ���� while ѭ����������
+        return 1; // 这次先返回失败，跳过本次读取，让 while 循环重新来过
     }
     // ===============================================
 
     else if (ret != HAL_OK) {
-        // printf("I2C Write Error: %d\r\n", ret); 
+        printf("I2C Write Error: %d\r\n", ret); 
         return 1; 
     }
 
-    // 2. ������ʱ�ȴ�ת��
+    // 2. 正常延时等待转换
     vTaskDelay(pdMS_TO_TICKS(25)); 
     
-    // 3. ��ȡ״̬
+    // 3. 读取状态
     ret = HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x30, I2C_MEMADD_SIZE_8BIT, &read_reg_30, 1, 100);
     if (ret != HAL_OK) {
         // printf("I2C Read Error: %d\r\n", ret);
         return 1;
     }
     
-    // 4. �ж�״̬
+   // 4. 判断状态
     if ((read_reg_30 & 0x08) == 0) {
-        return 0; // �ɹ�
+        return 0; // 成功
     } else {
         // printf("Sensor is still busy (0x30 = %02X)\r\n", read_reg_30);
         return 1;
     }
 }
-//��ѹ��
+//测压差
 int xgzp6847_read_pressure(void)
 {
     uint8_t pressure_raw[3];
-    // 1. ��ȡ 3 ���ֽ�
+     // 1. 读取 3 个字节
     HAL_I2C_Mem_Read(&hi2c1, (0x6D << 1), 0x06, I2C_MEMADD_SIZE_8BIT, pressure_raw, 3, 100);
 
-    // 2. ƴ�ճ� 24 λԭʼ����
+    // 2. 拼凑成 24 位原始数据
     uint32_t adc_raw = (pressure_raw[0] << 16) | (pressure_raw[1] << 8) | pressure_raw[2];
 
-    // 3. ���� 24 λ�з������������޸ģ�
+    // 3. 处理 24 位有符号数（核心修改）
     int32_t pressure_adc;
     if (adc_raw & 0x800000) {
-        // ������λ(��23λ)��1��˵���Ǹ��������з���λ��չ
+        // 如果最高位(第23位)是1，说明是负数，进行符号位扩展
         pressure_adc = (int32_t)(adc_raw | 0xFF000000); 
     } else {
-        // ����
+        // 正数
         pressure_adc = (int32_t)adc_raw;
     }
 
-    // 4. ����ʵ��ѹ�� (kPa)
+    // 4. 计算实际压力 (kPa)
     int final_pressure = (pressure_adc / 4 - OFFSET)/1000; 
 
     return final_pressure; 
 }
 
-//���¶�
+//测温度
 short xgzp6847_read_temperature(void)
 {
 	uint8_t temperature_raw[2];
@@ -229,7 +207,7 @@ short xgzp6847_read_temperature(void)
 		temperature_adc = temperature_adc / 256;
 	}
 	
-	return temperature_adc;	/* �C */
+	return temperature_adc;	
 
 }
 
