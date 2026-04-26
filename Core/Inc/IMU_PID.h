@@ -4,12 +4,12 @@
 #include <stdint.h>
 
 /* ---------- Tunable PID Macros (easy to tune) ---------- */
-#define IMU_PID_KP                   (0.00010f)
-#define IMU_PID_KI                   (0.00000f)
-#define IMU_PID_KD                   (0.0000010f)
+#define IMU_PID_KP                   (0.00050f)
+#define IMU_PID_KI                   (0.0000100f)
+#define IMU_PID_KD                   (0.0000035f)
 
-#define IMU_PID_OUTPUT_LIMIT_RAD_S   (2.0f)
-#define IMU_PID_INTEGRAL_LIMIT       (30000.0f)
+#define IMU_PID_OUTPUT_LIMIT_RAD_S   (5.0f)
+#define IMU_PID_INTEGRAL_LIMIT       (70000.0f)
 
 #define IMU_PID_ANGLE_MIN_CDEG       (-18000)
 #define IMU_PID_ANGLE_MAX_CDEG       (18000)

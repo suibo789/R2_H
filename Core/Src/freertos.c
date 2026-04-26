@@ -43,6 +43,7 @@
 #include "W5500_USER.h"  // 添加W5500头文件
 #include "i2C.h"
 #include "IMU_PID.h"
+#include <math.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -291,7 +292,7 @@ void MotorControlTaskFunction(void *argument) {
   #define RC_MID            992    // 遥控器通道中点值
 
   // 3. 电机方向修正（1:正转，-1:反转，根据接线调整）
-  const int8_t MOTOR_DIR[4] = {1, 1, -1, -1};  // [左前, 右前, 左后, 右后]
+  const int8_t MOTOR_DIR[4] = {-1, -1, 1, 1};  // [左前, 右前, 左后, 右后]
 
   // 4. 遥控器通道映射（根据实际遥控器定义）
   #define CH_VX 2   // 前后速度通道（ch[2]）
@@ -465,21 +466,64 @@ void MotorControlTaskFunction(void *argument) {
             float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // 前后比例（-1~1）
             float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // 左右平移比例（-1~1）
             int16_t yaw_target_cdeg = g_host_target_yaw_cdeg; // 来自上位机的目标航向角
-            float pid_vw; // 航向角PID输出(rad/s)
             uint32_t net_age_ms = NetCtrl_GetAgeMs();
+            float pid_vw_cmd = 0.0f;
+            int16_t yaw_err_abs_cdeg;
+            float linear_mag;
+            float blend;
+            float vw_limit;
+
+            /* 可调参数（平移 + 锁航向）：建议只调这里 */
+            const int16_t yaw_lock_err_deadband_cdeg = 20;   // 航向误差死区(0.2°)
+            const float yaw_lock_vw_limit_idle = 3.20f;      // 低平移时航向修正上限(rad/s)
+            const float yaw_lock_vw_limit_move = 2.00f;      // 高平移时航向修正上限(rad/s)
+            const float yaw_lock_move_blend_start = 0.15f;   // 平移幅值起点：开始降上限
+            const float yaw_lock_move_blend_full = 1.00f;    // 平移幅值终点：完全使用 MOVE 上限
+            const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
+
             //航向角pid超时保护
             if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
                 IMU_PID_SetTargetCdeg(yaw_target_cdeg);
-                pid_vw = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(), 0.01f);
+                pid_vw_cmd = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(), yaw_lock_pid_dt_s);
+
+                yaw_err_abs_cdeg = IMU_PID_GetLastErrorCdeg();
+                if (yaw_err_abs_cdeg < 0) {
+                    yaw_err_abs_cdeg = (int16_t)(-yaw_err_abs_cdeg);
+                }
+                if (yaw_err_abs_cdeg < yaw_lock_err_deadband_cdeg) {
+                    pid_vw_cmd = 0.0f;
+                }
             } else {
                 IMU_PID_SetTargetCdeg(0);
                 IMU_PID_Reset();
-                pid_vw = 0.0f;
+                pid_vw_cmd = 0.0f;
             }
             // 映射为实际速度（乘以最大速度限制）
             vx = rc_vx * MAX_LINEAR_SPEED;    // 前后速度（正：前，负：后）
             vy = rc_vy * MAX_LINEAR_SPEED;    // 左右平移速度（正：右，负：左）
-            vw = pid_vw;
+            // 平移越大，允许的航向修正越小，避免“平移像旋转”
+            linear_mag = sqrtf(rc_vx * rc_vx + rc_vy * rc_vy);
+            if (linear_mag > 1.0f) {
+                linear_mag = 1.0f;
+            }
+            if (linear_mag <= yaw_lock_move_blend_start) {
+                blend = 0.0f;
+            } else if (linear_mag >= yaw_lock_move_blend_full) {
+                blend = 1.0f;
+            } else {
+                blend = (linear_mag - yaw_lock_move_blend_start) /
+                        (yaw_lock_move_blend_full - yaw_lock_move_blend_start);
+            }
+
+            vw_limit = yaw_lock_vw_limit_idle +
+                       (yaw_lock_vw_limit_move - yaw_lock_vw_limit_idle) * blend;
+
+            vw = pid_vw_cmd;
+            if (vw > vw_limit) {
+                vw = vw_limit;
+            } else if (vw < -vw_limit) {
+                vw = -vw_limit;
+            }
         }
 
         // --------------------------

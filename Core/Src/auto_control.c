@@ -10,7 +10,7 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
 #define AUTO_HEIGHT_END_MM          75U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
-#define AUTO_CYLINDER_SETTLE_MS     6000U     /* PF1 置位后的建立时间（ms） */
+#define AUTO_CYLINDER_SETTLE_MS     6000U     /* PF1 置位后等待立时间（ms） */
 
 typedef enum
 {
