@@ -164,7 +164,7 @@ unsigned char xgzp6847_wait(void)
     // ===============================================
 
     else if (ret != HAL_OK) {
-        printf("I2C Write Error: %d\r\n", ret); 
+        // printf("I2C Write Error: %d\r\n", ret); 
         return 1; 
     }
 

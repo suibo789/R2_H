@@ -217,7 +217,7 @@ static void NetCtrl_ParseFrames(void)
         net_ctrl_last_update_tick = HAL_GetTick();
         net_ctrl_seen_once = 1U;
 
-        // RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
+        RC_NetControl_UpdateChannels(channels, NET_CTRL_CHANNEL_COUNT);
         net_ctrl_frame_ok++;
         NetCtrl_StreamConsume(frame_len);
     }

@@ -648,10 +648,11 @@ void SystemMonitorTaskFunction(void *argument)
   {
 
     /* 只打印网口解析出的航向角原始值 */
-    int16_t net_yaw_raw = NetCtrl_GetYawRaw();
-    printf("%d\r\n", (int)net_yaw_raw);
-    printf("REMOTE - CH0:%4d, CH1:%4d, CH2:%4d, CH3:%4d, CH4:%4d, CH5:%4d, CH6:%4d, CH7:%4d, CH8:%4d, CH9:%4d \r\n",
-    RC_Receive_ORch(0), RC_Receive_ORch(1), RC_Receive_ORch(2), RC_Receive_ORch(3), RC_Receive_ch(4), RC_Receive_ch(5), RC_Receive_ch(6), RC_Receive_ch(7), RC_Receive_ch(8), RC_Receive_ch(9));
+    {
+      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
+      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
+      printf("yaw_target:  %d,yaw_actual:  %d\r\n", (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
+    }
 
     osDelay(MONITOR_TASK_PERIOD_MS);
   }
