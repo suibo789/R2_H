@@ -115,6 +115,16 @@ int main(void)
   ELRS_UART2_Start();
   RC_NetControl_Enable(1U);
 
+  /* MYACTUATOR power-on one-time zeroing: Stop -> SetZero -> SetZero */
+  CAN2_Send_MYACTUATOR_StopCmd();
+  HAL_Delay(20);
+  CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
+  HAL_Delay(20);
+  CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
+  HAL_Delay(20);
+  /* 设零后立即下发一次 A4 零点位置环指令，确保目标锁定在零点 */
+  // CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(0, 5);
+
   System_Initialization();  // 初始化GPIO、SPI、定时器等
   Load_Net_Parameters_Server();  // 加载服务器模式网络参数
   W5500_Hardware_Reset();  // 硬件复位W5500
