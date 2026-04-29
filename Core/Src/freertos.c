@@ -332,7 +332,7 @@ void MotorControlTaskFunction(void *argument) {
 
         // 气缸集中控制：
         // 1) ch4 仅在 1<->3 边沿变化时更新“当前模式”的气缸记忆状态
-        // 模式与引脚映射：ch5=1->PF1, ch5=2->PF0, ch5=3->PF2
+        // 模式与引脚映射：ch5=1->PF3, ch5=2->PF1, ch5=3->PF0
         {
             /* Step 2: 气缸控制（ch4边沿触发，不同模式映射不同引脚） */
             int16_t ch4_val = RC_Receive_ch(4);
@@ -340,7 +340,7 @@ void MotorControlTaskFunction(void *argument) {
 
 
             if (MODE == MODE_CUBE) {
-                // ch5=2 -> PF0
+                // ch5=2 -> PF1
                 if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
@@ -348,19 +348,19 @@ void MotorControlTaskFunction(void *argument) {
                 }
                 
             } else if (MODE == MODE_WEAPON) {
-                // ch5=3 -> PF2
-                if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_SET);
-                } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_RESET);
-                }
-                
-            } else if (MODE == MODE_LIFT_CONTROL) {
-                // ch5=1 -> PF1
+                // ch5=3 -> PF0
                 if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
+                }
+                
+            } else if (MODE == MODE_LIFT_CONTROL) {
+                // ch5=1 -> PF3
+                if (ch4_edge == AUTO_EDGE_RISING) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
+                } else if (ch4_edge == AUTO_EDGE_FALLING) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_RESET);
                 }
                 
             }
@@ -644,6 +644,7 @@ void SystemMonitorTaskFunction(void *argument)
 //    Simple_CAN_Check();
   ///////////////////////////
   /* USER CODE BEGIN SystemMonitorTaskFunction */
+  const uint32_t net_timeout_print_ms = 120U;
   for(;;)
   {
 
@@ -651,12 +652,14 @@ void SystemMonitorTaskFunction(void *argument)
 	    {
 	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
 	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d | tiny3:%u,%u tiny6:%u,%u\r\n",
-	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	             (int)yaw_target_cdeg, (int)yaw_actual_cdeg,
-	             (unsigned int)tinyf3_distance, (unsigned int)tinyf3_confidence,
-	             (unsigned int)tinyf6_distance, (unsigned int)tinyf6_confidence);
+	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= net_timeout_print_ms)) {
+	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
+	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
+	      } else {
+	          printf("网口失联，进入超时保护\r\n");
+	      }
 	    
 	    }
 

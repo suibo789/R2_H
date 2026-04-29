@@ -93,7 +93,7 @@ void AutoControl_RunLiftUntilHeightDrop(void)
         return;
     }
 
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
     motor3508_group.motors[4].target_speed = 0;
     s_lift_started_drop_detect = 0U;
     s_lift_state_tick = HAL_GetTick();
@@ -151,7 +151,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }
