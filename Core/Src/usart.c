@@ -740,7 +740,6 @@ void TinyF_Parse_Frame(uint8_t *data, uint16_t len)
     memcpy(conf_str, &data[conf_start], conf_len);
     conf_str[conf_len] = '\0';
 
-    // Convert to numeric values
     tinyf3_distance = (uint16_t)atoi(dist_str);
     tinyf3_confidence = (uint8_t)atoi(conf_str);
 }

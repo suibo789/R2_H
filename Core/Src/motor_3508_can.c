@@ -447,6 +447,12 @@ void CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd(void)
     CAN2_Send_MYACTUATOR_SimpleCmd(0x64);
 }
 
+void CAN2_Send_MYACTUATOR_SystemResetCmd(void)
+{
+    // 协议命令：系统复位，使新零点配置生效
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x76);
+}
+
 void CAN2_Send_MYACTUATOR_StopCmd(void)
 {
     // 协议命令：电机停止

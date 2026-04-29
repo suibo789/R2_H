@@ -308,7 +308,7 @@ void MotorControlTaskFunction(void *argument) {
 
 
 
-    int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.1°，3600=360°，零点已预先设置）
+    int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.01°，36000=360°，零点已预先设置）
     float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
     float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
     int16_t motor_target_speed[4];     // 四个电机的目标转速（dps）
@@ -342,9 +342,9 @@ void MotorControlTaskFunction(void *argument) {
             if (MODE == MODE_CUBE) {
                 // ch5=2 -> PF0
                 if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
                 }
                 
             } else if (MODE == MODE_WEAPON) {
@@ -358,9 +358,9 @@ void MotorControlTaskFunction(void *argument) {
             } else if (MODE == MODE_LIFT_CONTROL) {
                 // ch5=1 -> PF1
                 if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
                 }
                 
             }
@@ -648,11 +648,17 @@ void SystemMonitorTaskFunction(void *argument)
   {
 
     /* 只打印网口解析出的航向角原始值 */
-    {
-      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
-      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-      printf("yaw_target:  %d,yaw_actual:  %d\r\n", (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
-    }
+	    {
+	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
+	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
+	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d | tiny3:%u,%u tiny6:%u,%u\r\n",
+	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	             (int)yaw_target_cdeg, (int)yaw_actual_cdeg,
+	             (unsigned int)tinyf3_distance, (unsigned int)tinyf3_confidence,
+	             (unsigned int)tinyf6_distance, (unsigned int)tinyf6_confidence);
+	    
+	    }
 
     osDelay(MONITOR_TASK_PERIOD_MS);
   }

@@ -8,9 +8,9 @@
  * 自动控制参数（可按实机调整）
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
-#define AUTO_HEIGHT_END_MM          75U      /* 高度下阈值（mm） */
+#define AUTO_HEIGHT_END_MM          85U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
-#define AUTO_CYLINDER_SETTLE_MS     6000U     /* PF1 置位后等待立时间（ms） */
+#define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF1 置位后等待立时间（ms） */
 
 typedef enum
 {
@@ -93,7 +93,7 @@ void AutoControl_RunLiftUntilHeightDrop(void)
         return;
     }
 
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
     motor3508_group.motors[4].target_speed = 0;
     s_lift_started_drop_detect = 0U;
     s_lift_state_tick = HAL_GetTick();
@@ -151,7 +151,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }
