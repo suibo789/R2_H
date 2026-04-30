@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* ---------- Tunable PID Macros (easy to tune) ---------- */
-#define IMU_PID_KP                   (0.00080f)
+#define IMU_PID_KP                   (0.00100f)
 #define IMU_PID_KI                   (0.0000100f)
 #define IMU_PID_KD                   (0.0000035f)
 

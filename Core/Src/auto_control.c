@@ -10,7 +10,7 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
 #define AUTO_HEIGHT_END_MM          85U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
-#define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF1 置位后等待立时间（ms） */
+#define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF3 置位后等待立时间（ms） */
 
 typedef enum
 {
@@ -80,7 +80,7 @@ uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
 
 /*
  * @brief 自动抬升动作：
- *        1) 将升降气缸置 1（PF1）
+ *        1) 将升降气缸置 1（PF3）
  *        2) 让 ID5 以负向半速运行
  *        3) 等待 tinyf6_distance 从起始阈值下降到结束阈值
  *        4) 将升降气缸置 0，并停止 ID5
@@ -93,7 +93,7 @@ void AutoControl_RunLiftUntilHeightDrop(void)
         return;
     }
 
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
     motor3508_group.motors[4].target_speed = 0;
     s_lift_started_drop_detect = 0U;
     s_lift_state_tick = HAL_GetTick();
@@ -151,7 +151,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }
@@ -187,14 +187,14 @@ void AutoControl_Process(void)
             }
             if (tinyf6_distance > AUTO_HEIGHT_START_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
                 s_down_state_tick = now;
                 s_down_state = AUTO_DOWN_WAIT_CYL_SETTLE;
             }
             break;
 
         case AUTO_DOWN_WAIT_CYL_SETTLE:
-            /* 与上楼共用同一气缸建立时间：PF1 拉高后先等待，再进入后续动作 */
+            /* 与上楼共用同一气缸建立时间：PF3 拉高后先等待，再进入后续动作 */
             for (int i = 0; i < 4; i++)
             {
                 motor3508_group.motors[i].target_speed = chassis_back_speed;
@@ -215,7 +215,7 @@ void AutoControl_Process(void)
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
                 for (int i = 0; i < 4; i++)
                 {

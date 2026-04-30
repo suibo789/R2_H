@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * File Name          : freertos.c
@@ -70,7 +70,7 @@
 
 //夹取武器电机的位置环控制角度
 // 填入手动测出来的两个目标位置的 total_ecd 值
-#define ID7_TARGET_ECD_Y     151916     // 对接时的 total_ecd
+#define ID7_TARGET_ECD_Y     6000     // 对接时的 total_ecd
 #define ID7_TARGET_ECD_X     0          // 初始时的 total_ecd
 
 
@@ -96,6 +96,8 @@ volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
 volatile uint32_t target_angleID11 = 0;
 volatile uint32_t target_angleID12 = 0;
+volatile uint8_t g_myactuator_zeroing_in_progress = 0U;     // 脉塔零点写入进行中标志，1 表示正在执行 Stop/写零点/复位流程
+volatile uint8_t g_myactuator_zero_target_reset_request = 0U; // 脉塔零点写入完成后的目标角复位请求，1 表示控制任务需将目标角清零
 /* 上位机下发的目标航向角（单位：0.01°，即 cdeg）。由 W5500 解析线程更新。 */
 volatile int16_t g_host_target_yaw_cdeg = 0;
 /* 存储气压和温度的全局变量（方便其他任务调用） */
@@ -141,6 +143,14 @@ const osThreadAttr_t PressureSensorTask_attributes = {
   .stack_size = 512 * 4,           // 气压计逻辑较简单，2KB足够
   .priority = (osPriority_t) osPriorityBelowNormal, // 优先级建议低于电机控制
 };
+
+/* 脉塔零点设置任务句柄与属性 */
+osThreadId_t MyActuatorZeroTaskHandle;
+const osThreadAttr_t MyActuatorZeroTask_attributes = {
+  .name = "MyActZeroTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
@@ -149,6 +159,7 @@ void ModeChangeTaskFunction(void *argument);
 void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
 void PressureSensorTaskFunction(void *argument); 
+void MyActuatorZeroTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -195,6 +206,8 @@ void MX_FREERTOS_Init(void) {
   SystemMonitorTaskHandle = osThreadNew(SystemMonitorTaskFunction, NULL, &SystemMonitorTask_attributes);
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
+
+  MyActuatorZeroTaskHandle = osThreadNew(MyActuatorZeroTaskFunction, NULL, &MyActuatorZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -332,7 +345,7 @@ void MotorControlTaskFunction(void *argument) {
 
         // 气缸集中控制：
         // 1) ch4 仅在 1<->3 边沿变化时更新“当前模式”的气缸记忆状态
-        // 模式与引脚映射：ch5=1->PF3, ch5=2->PF1, ch5=3->PF0
+        // 模式与引脚映射：ch5=1->PF1, ch5=2->PF3, ch5=3->PF0
         {
             /* Step 2: 气缸控制（ch4边沿触发，不同模式映射不同引脚） */
             int16_t ch4_val = RC_Receive_ch(4);
@@ -340,11 +353,11 @@ void MotorControlTaskFunction(void *argument) {
 
 
             if (MODE == MODE_CUBE) {
-                // ch5=2 -> PF1
+                // ch5=2 -> PF3
                 if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_RESET);
                 }
                 
             } else if (MODE == MODE_WEAPON) {
@@ -356,11 +369,11 @@ void MotorControlTaskFunction(void *argument) {
                 }
                 
             } else if (MODE == MODE_LIFT_CONTROL) {
-                // ch5=1 -> PF3
+                // ch5=1 -> PF1
                 if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
                 }
                 
             }
@@ -453,11 +466,18 @@ void MotorControlTaskFunction(void *argument) {
             cube_lift_ref_inited = 0;
             weapon_ref_inited = 0;
         }
-        // 脉塔始终保持A4位置环（不因模式切换发送Stop）
-        CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
-            target_angle_MYACTUATOR,
-            (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
-        );
+        if (g_myactuator_zero_target_reset_request != 0U) {
+            target_angle_MYACTUATOR = 0;
+            g_myactuator_zero_target_reset_request = 0U;
+        }
+
+        // 脉塔始终保持A4位置环；零点设置过程中暂时停发，避免与 0x64/0x76 冲突
+        if (g_myactuator_zeroing_in_progress == 0U) {
+            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
+                target_angle_MYACTUATOR,
+                (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
+            );
+        }
 
         // --------------------------
         // 步骤1：读取遥控器通道并映射为vx、vy、vw
@@ -628,6 +648,47 @@ void PressureSensorTaskFunction(void *argument)
         osDelay(100); 
     }
 }
+
+/*
+ * 脉塔零点设置任务：
+ * 1) 监视 ch8
+ * 2) 当 ch8 从非 3 切换到 3 时，触发一次“当前位置写零点”
+ * 3) 顺序执行 Stop -> SetZero -> SystemReset -> A4(0)
+ */
+void MyActuatorZeroTaskFunction(void *argument)
+{
+    int16_t ch8_last = RC_Receive_ch(8);
+
+    for (;;)
+    {
+        int16_t ch8_now = RC_Receive_ch(8);
+
+        if ((ch8_last != 3) && (ch8_now == 3))
+        {
+            g_myactuator_zeroing_in_progress = 1U;
+
+            // printf("[MYACT] ch8=3，开始将当前位置写为零点\r\n");
+
+            CAN2_Send_MYACTUATOR_StopCmd();
+            osDelay(20);
+
+            CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
+            osDelay(50);
+
+            CAN2_Send_MYACTUATOR_SystemResetCmd();
+            osDelay(800);
+
+            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(0, 5);
+            g_myactuator_zero_target_reset_request = 1U;
+
+            g_myactuator_zeroing_in_progress = 0U;
+            // printf("[MYACT] 零点写入完成\r\n");
+        }
+
+        ch8_last = ch8_now;
+        osDelay(20);
+    }
+}
 /* USER CODE END Application */
 
 /*
@@ -644,22 +705,45 @@ void SystemMonitorTaskFunction(void *argument)
 //    Simple_CAN_Check();
   ///////////////////////////
   /* USER CODE BEGIN SystemMonitorTaskFunction */
-  const uint32_t net_timeout_print_ms = 120U;
+  uint32_t net_rx_bytes = 0U;
+  uint32_t net_frame_ok = 0U;
+  uint32_t net_frame_crc_err = 0U;
+  uint32_t net_frame_format_err = 0U;
   for(;;)
   {
 
-    /* 只打印网口解析出的航向角原始值 */
+    /* 原来的打印先注释掉，当前只保留网口链路诊断打印 */
 	    {
-	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
-	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= net_timeout_print_ms)) {
-	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
-	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
-	      } else {
-	          printf("网口失联，进入超时保护\r\n");
-	      }
+//	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
+//	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
+//	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 120U)) {
+//	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
+//	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+//	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+//	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
+//	      } else {
+//	          printf("网口失联，进入超时保护\r\n");
+//	      }
+//	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
+//	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+//	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+//	             (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
+//	      printf("ID7 total_ecd:%ld ecd:%u\r\n",
+//	             (long)motor3508_group.motors[6].total_ecd,
+//	             (unsigned int)motor3508_group.motors[6].ecd);
+
+	      NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
+	      printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
+	             (unsigned int)RC_GetInputSource(),
+	             (unsigned long)RC_GetNetAgeMs(),
+	             (unsigned int)RC_NetControl_IsEnabled(),
+	             (unsigned int)W5500_Present,
+	             (unsigned int)S0_State,
+	             (unsigned int)W5500_Interrupt,
+	             (unsigned long)net_rx_bytes,
+	             (unsigned long)net_frame_ok,
+	             (unsigned long)net_frame_crc_err,
+	             (unsigned long)net_frame_format_err);
 	    
 	    }
 
