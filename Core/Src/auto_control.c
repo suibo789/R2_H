@@ -151,7 +151,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET); //测试用：暂时不复位 PF1，只保留 ID5 停转。
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }

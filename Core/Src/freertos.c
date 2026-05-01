@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * File Name          : freertos.c
@@ -384,24 +384,22 @@ void MotorControlTaskFunction(void *argument) {
 
         if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
         {
-            //上楼梯半自动化流程
-            cube_lift_ref_inited = 0;//脉塔状态判断值
-            weapon_ref_inited = 0;
-            /* Step 3: 执行机构目标更新（ID6/ID7/脉塔） */
-            int16_t ch7_val = RC_Receive_ch(7);
-            int16_t ch6_val = RC_Receive_ch(6);
-            uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
+            cube_lift_ref_inited = 0;   // 离开方块控制逻辑后，清掉 ID6/脉塔那套参考初始化标志。
+            weapon_ref_inited = 0;      // 离开武器控制逻辑后，清掉 ID7 参考初始化标志。
+            int16_t ch7_val = RC_Receive_ch(7);  // 读取 ch7，用它触发“自动上楼”。
+            int16_t ch6_val = RC_Receive_ch(6);  // 读取 ch6，用它触发“自动下楼”。
+            uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val); // 只在 1->3 的边沿那一刻触发一次上楼流程。
             
-            if (ch7_edge == AUTO_EDGE_RISING) {
-                AutoControl_RunLiftUntilHeightDrop();
+            if (ch7_edge == AUTO_EDGE_RISING) {  // ch7 从 1 跳到 3，认定为“开始自动上楼”。
+                AutoControl_RunLiftUntilHeightDrop(); // 这里只启动上楼状态机，不在这里阻塞执行整套动作。
             }
-            if ((ch6_val == 3) && (ch6_downstairs_trigger_latched == 0U)) {
-                ch6_downstairs_trigger_latched = 1U;
-                AutoControl_RunDownstairs();
+            if ((ch6_val == 3) && (ch6_downstairs_trigger_latched == 0U)) { // ch6 第一次进入 3 时，触发一次自动下楼。
+                ch6_downstairs_trigger_latched = 1U; // 锁存触发标志，防止 ch6 一直等于 3 时重复触发。
+                AutoControl_RunDownstairs();         // 启动下楼状态机。
             }
             else if (ch6_val != 3)
             {
-                ch6_downstairs_trigger_latched = 0U;
+                ch6_downstairs_trigger_latched = 0U; // 只要 ch6 离开 3，就允许下一次重新触发自动下楼。
             }
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
@@ -709,6 +707,8 @@ void SystemMonitorTaskFunction(void *argument)
   uint32_t net_frame_ok = 0U;
   uint32_t net_frame_crc_err = 0U;
   uint32_t net_frame_format_err = 0U;
+  uint8_t net_sock_sr = 0U;
+  uint8_t net_phycfgr = 0U;
   for(;;)
   {
 
@@ -733,12 +733,17 @@ void SystemMonitorTaskFunction(void *argument)
 //	             (unsigned int)motor3508_group.motors[6].ecd);
 
 	      NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
-	      printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
+	      net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
+	      net_phycfgr = Read_W5500_1Byte(PHYCFGR);
+	      printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X sr=0x%02X phy=0x%02X link=%u irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
 	             (unsigned int)RC_GetInputSource(),
 	             (unsigned long)RC_GetNetAgeMs(),
 	             (unsigned int)RC_NetControl_IsEnabled(),
 	             (unsigned int)W5500_Present,
 	             (unsigned int)S0_State,
+	             (unsigned int)net_sock_sr,
+	             (unsigned int)net_phycfgr,
+	             (unsigned int)((net_phycfgr & LINK) != 0U),
 	             (unsigned int)W5500_Interrupt,
 	             (unsigned long)net_rx_bytes,
 	             (unsigned long)net_frame_ok,

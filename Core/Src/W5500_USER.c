@@ -4,6 +4,7 @@
 #include "stm32f4xx.h"
 #include "stm32f4xx_hal.h"
 #include "W5500.h"
+#include <stdio.h>
 #include <string.h>
 #include "rc.h"
 
@@ -516,32 +517,159 @@ void Load_Net_Parameters_UDP(void)
 /* Maintain socket state machine and auto-recover from disconnect/error states. */
 void W5500_Socket_Set(void)
 {
+	unsigned char sr;
+	unsigned char phycfgr;
+	static uint32_t s0_wait_conn_tick = 0U;
+	static uint8_t s0_last_link = 0xFFU;
+	static uint8_t s0_last_sr = 0xFFU;
+
+	phycfgr = Read_W5500_1Byte(PHYCFGR);
+
 	/* If PHY link is down, keep socket closed and wait for cable/link recovery. */
-	if ((Read_W5500_1Byte(PHYCFGR) & LINK) == 0U)
+	if ((phycfgr & LINK) == 0U)
 	{
+		if (s0_last_link != 0U)
+		{
+			printf("[W5500] 物理链路断开 phy=0x%02X sr=0x%02X\r\n",
+			       (unsigned int)phycfgr, (unsigned int)s0_last_sr);
+		}
+		s0_last_link = 0U;
+		s0_last_sr = SOCK_CLOSED;
 		if (S0_State != 0U)
 		{
 			Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE);
 			S0_State = 0U;
 		}
+		s0_wait_conn_tick = 0U;
 		return;
 	}
+	else if (s0_last_link == 0U)
+	{
+		printf("[W5500] 物理链路恢复 phy=0x%02X\r\n", (unsigned int)phycfgr);
+	}
+	s0_last_link = 1U;
 
-	/* TCP server self-healing:
-	   if socket state drifts away from LISTEN/ESTABLISHED, force reopen. */
+	/* Poll actual socket register state and keep S0_State synchronized.
+	   This avoids getting stuck in S_INIT (0x01) if IR_CON is missed. */
+	sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
+	if (sr != s0_last_sr)
+	{
+		if (sr == SOCK_ESTABLISHED)
+		{
+			printf("[W5500] TCP连接建立 sr=0x%02X\r\n", (unsigned int)sr);
+		}
+		else if (sr == SOCK_LISTEN)
+		{
+			printf("[W5500] 进入监听状态 sr=0x%02X\r\n", (unsigned int)sr);
+		}
+		else if (sr == SOCK_INIT)
+		{
+			printf("[W5500] 进入初始化状态 sr=0x%02X\r\n", (unsigned int)sr);
+		}
+		else if (sr == SOCK_CLOSED)
+		{
+			printf("[W5500] Socket已关闭 sr=0x%02X\r\n", (unsigned int)sr);
+		}
+		else if ((sr == SOCK_CLOSE_WAIT) ||
+		         (sr == SOCK_CLOSING) ||
+		         (sr == SOCK_TIME_WAIT) ||
+		         (sr == SOCK_LAST_ACK) ||
+		         (sr == SOCK_FIN_WAI) ||
+		         (sr == SOCK_SYNSEND) ||
+		         (sr == SOCK_SYNRECV))
+		{
+			printf("[W5500] Socket状态变化 sr=0x%02X\r\n", (unsigned int)sr);
+		}
+		s0_last_sr = sr;
+	}
+
 	if (S0_Mode == TCP_SERVER)
 	{
-		unsigned char sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
-		if ((sr == SOCK_CLOSED) ||
-		    (sr == SOCK_CLOSE_WAIT) ||
-		    (sr == SOCK_CLOSING) ||
-		    (sr == SOCK_TIME_WAIT) ||
-		    (sr == SOCK_LAST_ACK) ||
-		    (sr == SOCK_FIN_WAI))
+		if (sr == SOCK_ESTABLISHED)
+		{
+			S0_State = (S_INIT | S_CONN);
+			s0_wait_conn_tick = 0U;
+		}
+		else if ((sr == SOCK_LISTEN) || (sr == SOCK_INIT))
+		{
+			if (S0_State != S_INIT)
+			{
+				s0_wait_conn_tick = HAL_GetTick();
+			}
+			S0_State = S_INIT;
+			if ((s0_wait_conn_tick != 0U) &&
+			    ((uint32_t)(HAL_GetTick() - s0_wait_conn_tick) > 1500U))
+			{
+				printf("[W5500] 监听超时，强制重建 socket sr=0x%02X\r\n", (unsigned int)sr);
+				Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE);
+				Socket_Init(0);
+				S0_State = 0U;
+				s0_wait_conn_tick = 0U;
+			}
+		}
+		else if ((sr == SOCK_CLOSED) ||
+		         (sr == SOCK_CLOSE_WAIT) ||
+		         (sr == SOCK_CLOSING) ||
+		         (sr == SOCK_TIME_WAIT) ||
+		         (sr == SOCK_LAST_ACK) ||
+		         (sr == SOCK_FIN_WAI))
 		{
 			Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE);
 			Socket_Init(0);
-			S0_State = 0;
+			S0_State = 0U;
+			s0_wait_conn_tick = 0U;
+		}
+	}
+	else if (S0_Mode == TCP_CLIENT)
+	{
+		if (sr == SOCK_ESTABLISHED)
+		{
+			S0_State = (S_INIT | S_CONN);
+			s0_wait_conn_tick = 0U;
+		}
+		else if ((sr == SOCK_INIT) ||
+		         (sr == SOCK_SYNSEND) ||
+		         (sr == SOCK_SYNRECV))
+		{
+			if (S0_State != S_INIT)
+			{
+				s0_wait_conn_tick = HAL_GetTick();
+			}
+			S0_State = S_INIT;
+			if ((s0_wait_conn_tick != 0U) &&
+			    ((uint32_t)(HAL_GetTick() - s0_wait_conn_tick) > 1500U))
+			{
+				printf("[W5500] 连接超时，强制重建 socket sr=0x%02X\r\n", (unsigned int)sr);
+				Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE);
+				Socket_Init(0);
+				S0_State = 0U;
+				s0_wait_conn_tick = 0U;
+			}
+		}
+		else if ((sr == SOCK_CLOSED) ||
+		         (sr == SOCK_CLOSE_WAIT) ||
+		         (sr == SOCK_CLOSING) ||
+		         (sr == SOCK_TIME_WAIT) ||
+		         (sr == SOCK_LAST_ACK) ||
+		         (sr == SOCK_FIN_WAI))
+		{
+			Write_W5500_SOCK_1Byte(0, Sn_CR, CLOSE);
+			Socket_Init(0);
+			S0_State = 0U;
+			s0_wait_conn_tick = 0U;
+		}
+	}
+	else
+	{
+		if (sr == SOCK_UDP)
+		{
+			S0_State = (S_INIT | S_CONN);
+			s0_wait_conn_tick = 0U;
+		}
+		else if (sr == SOCK_CLOSED)
+		{
+			S0_State = 0U;
+			s0_wait_conn_tick = 0U;
 		}
 	}
 
@@ -550,14 +678,22 @@ void W5500_Socket_Set(void)
 		if(S0_Mode == TCP_SERVER)
 		{
 			if(Socket_Listen(0) == TRUE)
+			{
+				printf("[W5500] 重新打开监听\r\n");
 				S0_State = S_INIT;
+				s0_wait_conn_tick = HAL_GetTick();
+			}
 			else
 				S0_State = 0;
 		}
 		else if(S0_Mode==TCP_CLIENT)
 		{
 			if(Socket_Connect(0) == TRUE)
+			{
+				printf("[W5500] 重新发起连接\r\n");
 				S0_State = S_INIT;
+				s0_wait_conn_tick = HAL_GetTick();
+			}
 			else
 				S0_State = 0;
 		}
