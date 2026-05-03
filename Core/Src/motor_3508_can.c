@@ -47,6 +47,14 @@ typedef struct {
 
 static DMIMU_CAN_State_t g_dmimu = {0};
 
+typedef struct {
+    int32_t angle_cdeg;      // 多圈角度，单位0.01°
+    uint8_t has_angle;       // 是否收到过有效角度回包
+    uint32_t last_update_ms; // 最近一次更新时间戳
+} MYACTUATOR_CAN_State_t;
+
+static MYACTUATOR_CAN_State_t g_myactuator = {0};
+
 static float DMIMU_UintToFloat(uint32_t x_int, float x_min, float x_max, uint8_t bits)
 {
     float span = x_max - x_min;
@@ -149,6 +157,42 @@ static void DMIMU_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, const
             break;
     }
 }
+
+/**
+ * @brief  解析脉塔电机 0x92 回包（读取多圈绝对角度）
+ * @param  hcan: 当前接收CAN句柄
+ * @param  std_id: 当前帧标准ID
+ * @param  data: 数据域
+ * @param  dlc: 数据长度
+ * @note   协议中 Data[4..7] 为小端 int32_t，单位 0.01°
+ */
+static void MYACTUATOR_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, const uint8_t *data, uint8_t dlc)
+{
+    if (hcan != &hcan2) {
+        return;
+    }
+    if (dlc < 8U) {
+        return;
+    }
+    if (data[0] != 0x92U) {
+        return;
+    }
+    if ((data[1] != 0x00U) || (data[2] != 0x00U) || (data[3] != 0x00U)) {
+        return;
+    }
+    if ((std_id == 0x200U) || (std_id == 0x1FFU)) {
+        return;
+    }
+
+    g_myactuator.angle_cdeg = (int32_t)(
+        ((uint32_t)data[4]) |
+        ((uint32_t)data[5] << 8) |
+        ((uint32_t)data[6] << 16) |
+        ((uint32_t)data[7] << 24)
+    );
+    g_myactuator.has_angle = 1U;
+    g_myactuator.last_update_ms = HAL_GetTick();
+}
 /**
  * @brief  3508电机CAN初始化（配置波特率1Mbps，标准帧，滤波器）
  * @note   需在CubeMX中开启CAN1时钟，或手动使能
@@ -167,6 +211,8 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
             // 调用解析函数，并传入CAN总线句柄
             Motor3508_ParseFeedback(hcan, rx_header.StdId, rx_data);
         }
+        // 解析脉塔电机回包（0x92 读取多圈绝对角度）
+        MYACTUATOR_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
         // IMU回包与3508共用同一接收回调：按绑定的hcan和mst_id过滤
         DMIMU_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
     }
@@ -414,6 +460,50 @@ void CAN2_Send_MYACTUATOR_SpeedControlCmd(int32_t speedControl)
     } else {
 //        printf("CAN2邮箱忙，跳过第一帧\r\n");
     }  // 执行发送
+}
+
+/**
+ * @brief  发送读取脉塔多圈绝对角度命令（0x92）
+ */
+void CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd(void)
+{
+    uint32_t tx_mailbox;
+    HAL_StatusTypeDef status;
+    uint8_t tx_data[8] = {0};
+    CAN_TxHeaderTypeDef tx_msg;
+
+    tx_msg.StdId = 0x280;
+    tx_msg.IDE = CAN_ID_STD;
+    tx_msg.RTR = CAN_RTR_DATA;
+    tx_msg.DLC = 8;
+    tx_msg.TransmitGlobalTime = DISABLE;
+
+    tx_data[0] = 0x92;
+
+    if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
+        status = HAL_CAN_AddTxMessage(&hcan2, &tx_msg, tx_data, &tx_mailbox);
+        if (status != HAL_OK) {
+//            printf("CAN2 0x280 read angle发送失败: %d\r\n", status);
+        }
+    } else {
+//        printf("CAN2邮箱忙，跳过read angle cmd\r\n");
+    }
+}
+
+/**
+ * @brief  获取最近一次脉塔角度回包值
+ * @param  angle_cdeg: 输出角度（单位0.01°）
+ * @retval 1=已有有效值，0=尚未收到回包
+ */
+uint8_t CAN2_Get_MYACTUATOR_MultiTurnAngle(int32_t *angle_cdeg)
+{
+    if (g_myactuator.has_angle == 0U) {
+        return 0U;
+    }
+    if (angle_cdeg != NULL) {
+        *angle_cdeg = g_myactuator.angle_cdeg;
+    }
+    return 1U;
 }
 
 static void CAN2_Send_MYACTUATOR_SimpleCmd(uint8_t cmd)

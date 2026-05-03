@@ -207,7 +207,8 @@ void MX_FREERTOS_Init(void) {
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
-  MyActuatorZeroTaskHandle = osThreadNew(MyActuatorZeroTaskFunction, NULL, &MyActuatorZeroTask_attributes);
+  /* Disable zeroing task: do not create MyActuatorZeroTask thread. */
+  MyActuatorZeroTaskHandle = NULL;
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -493,17 +494,17 @@ void MotorControlTaskFunction(void *argument) {
 
             /* 可调参数（平移 + 锁航向）：建议只调这里 */
             const int16_t yaw_lock_err_deadband_cdeg = 10;   // 航向误差死区(0.1°)
-            const float yaw_lock_vw_limit_idle = 3.20f;      // 低平移时航向修正上限(rad/s)
-            const float yaw_lock_vw_limit_move = 2.00f;      // 高平移时航向修正上限(rad/s)
-            const float yaw_lock_move_blend_start = 0.15f;   // 平移幅值起点：开始降上限
-            const float yaw_lock_move_blend_full = 1.00f;    // 平移幅值终点：完全使用 MOVE 上限
+            const float yaw_lock_vw_limit_idle = 2.40f;      // 低平移时航向修正上限(rad/s)
+            const float yaw_lock_vw_limit_move = 0.80f;      // 高平移时航向修正上限(rad/s)
+            const float yaw_lock_move_blend_start = 0.05f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
+            const float yaw_lock_move_blend_full = 0.45f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
             const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
             const int16_t yaw_lock_min_output_err_cdeg = 100; // 小角度补偿窗口上限(1.0°)
             const int16_t yaw_lock_mid_output_err_cdeg = 500; // 中小角度补偿窗口上限(5.0°)
             const float yaw_lock_vw_min = 0.04f;             // 小角度最小修正角速度(rad/s)
             const float yaw_lock_vw_near_limit = 0.08f;      // 小角度区最大修正角速度(rad/s)
             const float yaw_lock_vw_mid_min = 0.12f;         // 1°~5° 区间最小修正角速度(rad/s)
-            const float yaw_lock_vw_mid_limit = 0.20f;       // 1°~5° 区间最大修正角速度(rad/s)
+            const float yaw_lock_vw_mid_limit = 0.16f;       // 1°~5° 区间最大修正角速度(rad/s)
 
             //航向角pid超时保护
             if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
@@ -731,52 +732,59 @@ void SystemMonitorTaskFunction(void *argument)
 //    Simple_CAN_Check();
   ///////////////////////////
   /* USER CODE BEGIN SystemMonitorTaskFunction */
-  uint32_t net_rx_bytes = 0U;
-  uint32_t net_frame_ok = 0U;
-  uint32_t net_frame_crc_err = 0U;
-  uint32_t net_frame_format_err = 0U;
-  uint8_t net_sock_sr = 0U;
-  uint8_t net_phycfgr = 0U;
   for(;;)
   {
 
     /* 原来的打印先注释掉，当前只保留网口链路诊断打印 */
 	    {
-//	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
-//	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-//	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 120U)) {
-//	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
-//	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-//	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-//	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
-//	      } else {
-//	          printf("网口失联，进入超时保护\r\n");
-//	      }
-//	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
-//	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-//	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-//	             (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
-//	      printf("ID7 total_ecd:%ld ecd:%u\r\n",
-//	             (long)motor3508_group.motors[6].total_ecd,
-//	             (unsigned int)motor3508_group.motors[6].ecd);
+	    //   int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
+	    //   int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
+	    //   if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 120U)) {
+	    //       printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
+	    //              (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	    //              (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	    //              (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
+	    //   } else {
+	    //       printf("网口失联，进入超时保护\r\n");
+	    //   }
+	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
+	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	    //          (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
+          {
+              int32_t myact_angle_cdeg = 0;
+              uint8_t myact_angle_valid;
 
-	      NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
-	      net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
-	      net_phycfgr = Read_W5500_1Byte(PHYCFGR);
-	      printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X sr=0x%02X phy=0x%02X link=%u irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
-	             (unsigned int)RC_GetInputSource(),
-	             (unsigned long)RC_GetNetAgeMs(),
-	             (unsigned int)RC_NetControl_IsEnabled(),
-	             (unsigned int)W5500_Present,
-	             (unsigned int)S0_State,
-	             (unsigned int)net_sock_sr,
-	             (unsigned int)net_phycfgr,
-	             (unsigned int)((net_phycfgr & LINK) != 0U),
-	             (unsigned int)W5500_Interrupt,
-	             (unsigned long)net_rx_bytes,
-	             (unsigned long)net_frame_ok,
-	             (unsigned long)net_frame_crc_err,
-	             (unsigned long)net_frame_format_err);
+              CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+              myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+
+              if (myact_angle_valid != 0U) {
+                  printf("ID6 ecd:%u | MYACT angle:%ld(0.01deg)\r\n",
+                         (unsigned int)motor3508_group.motors[5].ecd,
+                         (long)myact_angle_cdeg);
+              } else {
+                  printf("ID6 ecd:%u | MYACT angle:NA\r\n",
+                         (unsigned int)motor3508_group.motors[5].ecd);
+              }
+          }
+
+	    //   NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
+	    //   net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
+	    //   net_phycfgr = Read_W5500_1Byte(PHYCFGR);
+	    //   printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X sr=0x%02X phy=0x%02X link=%u irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
+	    //          (unsigned int)RC_GetInputSource(),
+	    //          (unsigned long)RC_GetNetAgeMs(),
+	    //          (unsigned int)RC_NetControl_IsEnabled(),
+	    //          (unsigned int)W5500_Present,
+	    //          (unsigned int)S0_State,
+	    //          (unsigned int)net_sock_sr,
+	    //          (unsigned int)net_phycfgr,
+	    //          (unsigned int)((net_phycfgr & LINK) != 0U),
+	    //          (unsigned int)W5500_Interrupt,
+	    //          (unsigned long)net_rx_bytes,
+	    //          (unsigned long)net_frame_ok,
+	    //          (unsigned long)net_frame_crc_err,
+	    //          (unsigned long)net_frame_format_err);
 	    
 	    }
 

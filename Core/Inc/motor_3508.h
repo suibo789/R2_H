@@ -140,6 +140,8 @@ void Motor3508_AngleControl(void);
 void Motor3508_Send_All_Cmd(void); // 新的发送函数
 void CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(int32_t angleControl, uint16_t maxSpeed);//脉塔电机的绝对位置发送函数
 void CAN2_Send_MYACTUATOR_SpeedControlCmd(int32_t speedControl);//脉塔电机的速度控制发送函数
+void CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd(void);           // 读取脉塔多圈绝对角度(0x92)
+uint8_t CAN2_Get_MYACTUATOR_MultiTurnAngle(int32_t *angle_cdeg); // 获取最近一次角度值(单位0.01°)
 void CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd(void);    // 设当前位置为零点
 void CAN2_Send_MYACTUATOR_SystemResetCmd(void);                 // 系统复位，使新零点生效
 void CAN2_Send_MYACTUATOR_StopCmd(void);                        // 停止指令
