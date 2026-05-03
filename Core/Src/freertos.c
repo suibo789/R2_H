@@ -492,12 +492,18 @@ void MotorControlTaskFunction(void *argument) {
             float vw_limit;
 
             /* 可调参数（平移 + 锁航向）：建议只调这里 */
-            const int16_t yaw_lock_err_deadband_cdeg = 20;   // 航向误差死区(0.2°)
+            const int16_t yaw_lock_err_deadband_cdeg = 10;   // 航向误差死区(0.1°)
             const float yaw_lock_vw_limit_idle = 3.20f;      // 低平移时航向修正上限(rad/s)
             const float yaw_lock_vw_limit_move = 2.00f;      // 高平移时航向修正上限(rad/s)
             const float yaw_lock_move_blend_start = 0.15f;   // 平移幅值起点：开始降上限
             const float yaw_lock_move_blend_full = 1.00f;    // 平移幅值终点：完全使用 MOVE 上限
             const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
+            const int16_t yaw_lock_min_output_err_cdeg = 100; // 小角度补偿窗口上限(1.0°)
+            const int16_t yaw_lock_mid_output_err_cdeg = 500; // 中小角度补偿窗口上限(5.0°)
+            const float yaw_lock_vw_min = 0.04f;             // 小角度最小修正角速度(rad/s)
+            const float yaw_lock_vw_near_limit = 0.08f;      // 小角度区最大修正角速度(rad/s)
+            const float yaw_lock_vw_mid_min = 0.12f;         // 1°~5° 区间最小修正角速度(rad/s)
+            const float yaw_lock_vw_mid_limit = 0.20f;       // 1°~5° 区间最大修正角速度(rad/s)
 
             //航向角pid超时保护
             if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
@@ -510,6 +516,28 @@ void MotorControlTaskFunction(void *argument) {
                 }
                 if (yaw_err_abs_cdeg < yaw_lock_err_deadband_cdeg) {
                     pid_vw_cmd = 0.0f;
+                } else if (yaw_err_abs_cdeg <= yaw_lock_min_output_err_cdeg) {
+                    if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < yaw_lock_vw_min)) {
+                        pid_vw_cmd = yaw_lock_vw_min;
+                    } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -yaw_lock_vw_min)) {
+                        pid_vw_cmd = -yaw_lock_vw_min;
+                    }
+                    if (pid_vw_cmd > yaw_lock_vw_near_limit) {
+                        pid_vw_cmd = yaw_lock_vw_near_limit;
+                    } else if (pid_vw_cmd < -yaw_lock_vw_near_limit) {
+                        pid_vw_cmd = -yaw_lock_vw_near_limit;
+                    }
+                } else if (yaw_err_abs_cdeg <= yaw_lock_mid_output_err_cdeg) {
+                    if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < yaw_lock_vw_mid_min)) {
+                        pid_vw_cmd = yaw_lock_vw_mid_min;
+                    } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -yaw_lock_vw_mid_min)) {
+                        pid_vw_cmd = -yaw_lock_vw_mid_min;
+                    }
+                    if (pid_vw_cmd > yaw_lock_vw_mid_limit) {
+                        pid_vw_cmd = yaw_lock_vw_mid_limit;
+                    } else if (pid_vw_cmd < -yaw_lock_vw_mid_limit) {
+                        pid_vw_cmd = -yaw_lock_vw_mid_limit;
+                    }
                 }
             } else {
                 IMU_PID_SetTargetCdeg(0);

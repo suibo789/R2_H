@@ -395,7 +395,7 @@ void Load_Net_Parameters_Client(void)
 
 	IP_Addr[0] = 192;
 	IP_Addr[1] = 168;
-	IP_Addr[2] = 1;
+	IP_Addr[2] = 2;
 	IP_Addr[3] = 199;
 
 	S0_Port[0] = 0x13;
@@ -446,7 +446,7 @@ void Load_Net_Parameters_Server(void)
 
 	IP_Addr[0] = 192;
 	IP_Addr[1] = 168;
-	IP_Addr[2] = 1;
+	IP_Addr[2] = 2;
 	IP_Addr[3] = 199;
 
 	S0_Port[0] = 0x13;
@@ -489,7 +489,7 @@ void Load_Net_Parameters_UDP(void)
 
 	IP_Addr[0] = 192;
 	IP_Addr[1] = 168;
-	IP_Addr[2] = 1;
+	IP_Addr[2] = 2;
 	IP_Addr[3] = 199;
 
 	S0_Port[0] = 0x13;
