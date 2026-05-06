@@ -39,6 +39,16 @@ void AutoControl_RunLiftUntilHeightDrop(void);
 /* 自动流程非阻塞推进（在控制任务周期调用） */
 void AutoControl_Process(void);
 
+/* 新任务：同步将 ID6 与脉塔电机移动到指定目标
+ * id6_target_ecd: 3508 ID6 的目标总 ECD
+ * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
+ * myact_max_speed: 脉塔最大速度限制（设备单位）
+ */
+void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
+                                        int32_t myact_target_cdeg,
+                                        uint16_t myact_max_speed);
+uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
+
 #ifdef __cplusplus
 }
 #endif

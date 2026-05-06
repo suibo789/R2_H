@@ -209,6 +209,7 @@ void MX_FREERTOS_Init(void) {
 
   /* Disable zeroing task: do not create MyActuatorZeroTask thread. */
   MyActuatorZeroTaskHandle = NULL;
+  // MyActuatorZeroTaskHandle = osThreadNew(MyActuatorZeroTaskFunction, NULL, &MyActuatorZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -319,6 +320,7 @@ void MotorControlTaskFunction(void *argument) {
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
     uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
+    uint8_t ch7_sync_trigger_latched = 0U;      /* ch6=2 && ch7=3: trigger once */
 
 
 
@@ -407,6 +409,7 @@ void MotorControlTaskFunction(void *argument) {
         {
             int16_t ch1_val = RC_Receive_ch(1); // 摇杆通道：用于位置增量（超过死区才累加/累减）
             int16_t ch6_val = RC_Receive_ch(6); // 模式子通道：1=3508(ID6)控制，2=脉塔位置环控制
+            int16_t ch7_val = RC_Receive_ch(7); // 触发同步任务通道：ch7=3 时可触发
 
             weapon_ref_inited = 0;
 
@@ -441,10 +444,24 @@ void MotorControlTaskFunction(void *argument) {
                     break;
             }
 
+            if ((ch6_val == 2) && (ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
+            {
+                ch7_sync_trigger_latched = 1U;
+                AutoControl_RunID6AndMyActToTarget(
+                    target_angleID6,
+                    target_angle_MYACTUATOR,
+                    (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
+                );
+            }
+            else if ((ch6_val != 2) || (ch7_val != 3))
+            {
+                ch7_sync_trigger_latched = 0U;
+            }
+
         }
         else if(MODE == MODE_WEAPON) { // 夹取武器模式：ID7多圈位置环
             cube_lift_ref_inited = 0;
-
+            ch7_sync_trigger_latched = 0U;
 
             if(weapon_ref_inited == 0){
                 // 进入武器模式时锁定当前角度，避免目标角突变
@@ -464,6 +481,7 @@ void MotorControlTaskFunction(void *argument) {
         }else{
             cube_lift_ref_inited = 0;
             weapon_ref_inited = 0;
+            ch7_sync_trigger_latched = 0U;
         }
         if (g_myactuator_zero_target_reset_request != 0U) {
             target_angle_MYACTUATOR = 0;

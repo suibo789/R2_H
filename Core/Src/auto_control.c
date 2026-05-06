@@ -11,6 +11,9 @@
 #define AUTO_HEIGHT_END_MM          85U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
 #define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF3 置位后等待立时间（ms） */
+#define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
+#define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
+#define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
 
 typedef enum
 {
@@ -33,6 +36,22 @@ static AutoDownState_t s_down_state = AUTO_DOWN_IDLE;
 static uint32_t s_lift_state_tick = 0U;
 static uint32_t s_down_state_tick = 0U;
 static uint8_t s_lift_started_drop_detect = 0U;
+
+typedef struct
+{
+    uint8_t running;
+    uint32_t start_tick;
+    int32_t id6_target_ecd;
+    int32_t myact_target_cdeg;
+    uint16_t myact_max_speed;
+} AutoSyncTask_t;
+
+static AutoSyncTask_t s_sync_task = {0};
+
+static int32_t AutoControl_AbsS32(int32_t x)
+{
+    return (x >= 0) ? x : -x;
+}
 
 /*
  * 内部单通道边沿检测：
@@ -114,6 +133,27 @@ void AutoControl_RunDownstairs(void)
         return;
     }
     s_down_state = AUTO_DOWN_WAIT_LOW;
+}
+
+/* 新任务：同步将 ID6 与脉塔电机移动到指定目标
+ * id6_target_ecd: 3508 ID6 的目标总 ECD
+ * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
+ * myact_max_speed: 脉塔最大速度限制（设备单位）
+ */
+void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
+                                        int32_t myact_target_cdeg,
+                                        uint16_t myact_max_speed)
+{
+    s_sync_task.running = 1U;
+    s_sync_task.start_tick = HAL_GetTick();
+    s_sync_task.id6_target_ecd = id6_target_ecd;
+    s_sync_task.myact_target_cdeg = myact_target_cdeg;
+    s_sync_task.myact_max_speed = myact_max_speed;
+}
+
+uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
+{
+    return s_sync_task.running;
 }
 
 void AutoControl_Process(void)
@@ -228,5 +268,48 @@ void AutoControl_Process(void)
         default:
             s_down_state = AUTO_DOWN_IDLE;
             break;
+    }
+
+    if (s_sync_task.running != 0U)
+    {
+        int32_t myact_angle_cdeg = 0;
+        int32_t id6_err;
+        int32_t myact_err = 0;
+        uint8_t myact_valid;
+        uint8_t id6_done;
+        uint8_t myact_done;
+
+        /* 1) 持续写入 ID6 位置环目标 */
+        motor3508_group.motors[5].target_angle = s_sync_task.id6_target_ecd;
+
+        /* 2) 持续下发脉塔目标并读取当前位置角度 */
+        CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
+            s_sync_task.myact_target_cdeg,
+            s_sync_task.myact_max_speed
+        );
+        CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+        myact_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+
+        id6_err = motor3508_group.motors[5].total_ecd - s_sync_task.id6_target_ecd;
+        id6_done = (AutoControl_AbsS32(id6_err) <= AUTO_SYNC_ID6_TOL_ECD) ? 1U : 0U;
+
+        if (myact_valid != 0U)
+        {
+            myact_err = myact_angle_cdeg - s_sync_task.myact_target_cdeg;
+            myact_done = (AutoControl_AbsS32(myact_err) <= AUTO_SYNC_MYACT_TOL_CDEG) ? 1U : 0U;
+        }
+        else
+        {
+            myact_done = 0U;
+        }
+
+        if ((id6_done != 0U) && (myact_done != 0U))
+        {
+            s_sync_task.running = 0U;
+        }
+        else if ((uint32_t)(now - s_sync_task.start_tick) >= AUTO_SYNC_TIMEOUT_MS)
+        {
+            s_sync_task.running = 0U;
+        }
     }
 }
