@@ -148,6 +148,19 @@ void CAN2_Send_MYACTUATOR_StopCmd(void);                        // 停止指令
 void CAN2_Send_MYACTUATOR_BrakeLockCmd(void);                   // 刹车锁定
 void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void);                // 刹车释放
 
+#define DAMIAO_PID_INDEX_CURRENT_KP   0x01U
+#define DAMIAO_PID_INDEX_CURRENT_KI   0x02U
+#define DAMIAO_PID_INDEX_SPEED_KP     0x04U
+#define DAMIAO_PID_INDEX_SPEED_KI     0x05U
+#define DAMIAO_PID_INDEX_POSITION_KP  0x07U
+#define DAMIAO_PID_INDEX_POSITION_KI  0x08U
+#define DAMIAO_PID_INDEX_POSITION_KD  0x09U
+
+void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, int32_t angleControl, uint16_t maxSpeed); // 达妙绝对位置闭环
+void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id);                                                       // 达妙设置当前点为零点
+void CAN2_Send_DAMIAO_SetPIDParamCmd(uint16_t can_id, uint8_t param_index, float param_value, uint8_t save_to_rom);     // 达妙写PID参数(0x31/0x32)
+void CAN2_Send_DAMIAO_EnableCmd(uint16_t can_id);                                                                         // 达妙使能(FF FF FF FF FF FF FF FC)
+
 /*
  * DM-IMU (CAN) 轻量接口：最小改动接入，支持读取航向角等数据
  * 使用顺序：

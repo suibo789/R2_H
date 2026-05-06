@@ -568,6 +568,76 @@ void CAN2_Send_MYACTUATOR_BrakeReleaseCmd(void)
  * @param  hcan: IMU所在CAN口句柄（&hcan1 或 &hcan2）
  * @note   仅建立软件绑定，不会主动发送请求
  */
+static void CAN2_Send_DAMIAO_Frame(uint16_t can_id, uint8_t tx_data[8])
+{
+    uint32_t tx_mailbox;
+    HAL_StatusTypeDef status;
+    CAN_TxHeaderTypeDef tx_msg;
+
+    tx_msg.StdId = can_id;
+    tx_msg.IDE = CAN_ID_STD;
+    tx_msg.RTR = CAN_RTR_DATA;
+    tx_msg.DLC = 8;
+    tx_msg.TransmitGlobalTime = DISABLE;
+
+    if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0U) {
+        status = HAL_CAN_AddTxMessage(&hcan2, &tx_msg, tx_data, &tx_mailbox);
+        if (status != HAL_OK) {
+//            printf("CAN2 DAMIAO send fail: %d\r\n", status);
+        }
+    } else {
+//        printf("CAN2 mailbox busy, skip DAMIAO cmd\r\n");
+    }
+}
+
+void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, int32_t angleControl, uint16_t maxSpeed)
+{
+    uint8_t tx_data[8] = {0};
+
+    tx_data[0] = 0xA4U;
+    tx_data[1] = 0x00U;
+    tx_data[2] = (uint8_t)(maxSpeed & 0xFFU);
+    tx_data[3] = (uint8_t)((maxSpeed >> 8) & 0xFFU);
+    tx_data[4] = (uint8_t)(angleControl & 0xFF);
+    tx_data[5] = (uint8_t)((angleControl >> 8) & 0xFF);
+    tx_data[6] = (uint8_t)((angleControl >> 16) & 0xFF);
+    tx_data[7] = (uint8_t)((angleControl >> 24) & 0xFF);
+
+    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+}
+
+void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id)
+{
+    uint8_t tx_data[8] = {0};
+
+    tx_data[0] = 0x64U;
+    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+}
+
+void CAN2_Send_DAMIAO_SetPIDParamCmd(uint16_t can_id, uint8_t param_index, float param_value, uint8_t save_to_rom)
+{
+    uint8_t tx_data[8] = {0};
+    uint32_t raw = 0U;
+
+    tx_data[0] = (save_to_rom != 0U) ? 0x32U : 0x31U;
+    tx_data[1] = param_index;
+    tx_data[2] = 0x00U;
+    tx_data[3] = 0x00U;
+    memcpy(&raw, &param_value, sizeof(raw));
+    tx_data[4] = (uint8_t)(raw & 0xFFU);
+    tx_data[5] = (uint8_t)((raw >> 8) & 0xFFU);
+    tx_data[6] = (uint8_t)((raw >> 16) & 0xFFU);
+    tx_data[7] = (uint8_t)((raw >> 24) & 0xFFU);
+
+    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+}
+
+void CAN2_Send_DAMIAO_EnableCmd(uint16_t can_id)
+{
+    uint8_t tx_data[8] = {0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFCU};
+    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+}
+
 void DMIMU_CAN_Init(uint16_t imu_can_id, uint16_t mst_can_id, CAN_HandleTypeDef *hcan)
 {
     memset(&g_dmimu, 0, sizeof(g_dmimu));

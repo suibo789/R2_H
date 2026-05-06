@@ -58,6 +58,10 @@
 #define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
 #define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
 
+#define DAMIAO_MOTOR_CAN_ID            0x101U
+#define DAMIAO_ZERO_TARGET_ANGLE       0
+#define DAMIAO_ZERO_MAX_SPEED          60U
+
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
@@ -151,6 +155,13 @@ const osThreadAttr_t MyActuatorZeroTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
+
+osThreadId_t DamiaoHoldZeroTaskHandle;
+const osThreadAttr_t DamiaoHoldZeroTask_attributes = {
+  .name = "DamiaoZeroTask",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 /* USER CODE END FunctionPrototypes */
@@ -160,6 +171,7 @@ void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
 void PressureSensorTaskFunction(void *argument); 
 void MyActuatorZeroTaskFunction(void *argument);
+void DamiaoHoldZeroTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -206,6 +218,8 @@ void MX_FREERTOS_Init(void) {
   SystemMonitorTaskHandle = osThreadNew(SystemMonitorTaskFunction, NULL, &SystemMonitorTask_attributes);
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
+
+  DamiaoHoldZeroTaskHandle = osThreadNew(DamiaoHoldZeroTaskFunction, NULL, &DamiaoHoldZeroTask_attributes);
 
   /* Disable zeroing task: do not create MyActuatorZeroTask thread. */
   MyActuatorZeroTaskHandle = NULL;
@@ -758,6 +772,22 @@ void MyActuatorZeroTaskFunction(void *argument)
         }
 
         ch8_last = ch8_now;
+        osDelay(20);
+    }
+}
+
+void DamiaoHoldZeroTaskFunction(void *argument)
+{
+    (void)argument;
+
+    for (;;)
+    {
+        CAN2_Send_DAMIAO_EnableCmd(DAMIAO_MOTOR_CAN_ID);
+        CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+            DAMIAO_MOTOR_CAN_ID,
+            DAMIAO_ZERO_TARGET_ANGLE,
+            DAMIAO_ZERO_MAX_SPEED
+        );
         osDelay(20);
     }
 }
