@@ -29,6 +29,7 @@ typedef enum
  *   0 = 不变，1 = 上升沿，2 = 下降沿
  */
 uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now);
+void AutoControl_ChannelEdgeDetect_Reset(uint8_t ch_id);
 
 /* 自动下楼流程 */
 void AutoControl_RunDownstairs(void);
@@ -48,6 +49,7 @@ void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
                                         int32_t myact_target_cdeg,
                                         uint16_t myact_max_speed);
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
+void AutoControl_AbortAll(void);
 
 #ifdef __cplusplus
 }

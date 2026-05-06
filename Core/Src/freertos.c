@@ -321,6 +321,7 @@ void MotorControlTaskFunction(void *argument) {
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
     uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
     uint8_t ch7_sync_trigger_latched = 0U;      /* ch6=2 && ch7=3: trigger once */
+    RC_InputSource_t last_input_source = RC_INPUT_SOURCE_SAFE;
 
 
 
@@ -333,17 +334,43 @@ void MotorControlTaskFunction(void *argument) {
     for(;;) {
         /* Step 1: 模式选择（ch5） */
         // 模式切换集中到控制任务中处理
-        if (RC_Receive_ch(5) == 1)
+        RC_InputSource_t input_source = RC_GetInputSource();
+
+        if (input_source != last_input_source)
         {
-            MODE = MODE_LIFT_CONTROL;
+            AutoControl_ChannelEdgeDetect_Reset(4U);
+            AutoControl_ChannelEdgeDetect_Reset(7U);
+            ch6_downstairs_trigger_latched = 0U;
+            ch7_sync_trigger_latched = 0U;
+
+            if (input_source == RC_INPUT_SOURCE_SAFE)
+            {
+                AutoControl_AbortAll();
+            }
+            last_input_source = input_source;
         }
-        else if (RC_Receive_ch(5) == 3)
+
+        if (input_source == RC_INPUT_SOURCE_SAFE)
         {
-            MODE = MODE_WEAPON;
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
         }
-        else if (RC_Receive_ch(5) == 2)
+
+        if (input_source != RC_INPUT_SOURCE_SAFE)
         {
-            MODE = MODE_CUBE;
+            if (RC_Receive_ch(5) == 1)
+            {
+                MODE = MODE_LIFT_CONTROL;
+            }
+            else if (RC_Receive_ch(5) == 3)
+            {
+                MODE = MODE_WEAPON;
+            }
+            else if (RC_Receive_ch(5) == 2)
+            {
+                MODE = MODE_CUBE;
+            }
         }
 
         // 气缸集中控制：

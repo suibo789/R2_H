@@ -36,6 +36,8 @@ static AutoDownState_t s_down_state = AUTO_DOWN_IDLE;
 static uint32_t s_lift_state_tick = 0U;
 static uint32_t s_down_state_tick = 0U;
 static uint8_t s_lift_started_drop_detect = 0U;
+static int16_t s_ch4_last = 0;
+static int16_t s_ch7_last = 0;
 
 typedef struct
 {
@@ -79,22 +81,32 @@ static uint8_t AutoControl_SingleEdgeDetect(int16_t last, int16_t now)
  */
 uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
 {
-    static int16_t ch4_last = 0;
-    static int16_t ch7_last = 0;
     uint8_t edge = (uint8_t)AUTO_EDGE_NO_CHANGE;
 
     if (ch_id == 4U)
     {
-        edge = AutoControl_SingleEdgeDetect(ch4_last, ch_now);
-        ch4_last = ch_now;
+        edge = AutoControl_SingleEdgeDetect(s_ch4_last, ch_now);
+        s_ch4_last = ch_now;
     }
     else if (ch_id == 7U)
     {
-        edge = AutoControl_SingleEdgeDetect(ch7_last, ch_now);
-        ch7_last = ch_now;
+        edge = AutoControl_SingleEdgeDetect(s_ch7_last, ch_now);
+        s_ch7_last = ch_now;
     }
 
     return edge;
+}
+
+void AutoControl_ChannelEdgeDetect_Reset(uint8_t ch_id)
+{
+    if ((ch_id == 4U) || (ch_id == 0U))
+    {
+        s_ch4_last = 0;
+    }
+    if ((ch_id == 7U) || (ch_id == 0U))
+    {
+        s_ch7_last = 0;
+    }
 }
 
 /*
@@ -154,6 +166,24 @@ void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
 {
     return s_sync_task.running;
+}
+
+void AutoControl_AbortAll(void)
+{
+    s_lift_state = AUTO_LIFT_IDLE;
+    s_down_state = AUTO_DOWN_IDLE;
+    s_lift_state_tick = 0U;
+    s_down_state_tick = 0U;
+    s_lift_started_drop_detect = 0U;
+    s_sync_task.running = 0U;
+
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
+
+    for (int i = 0; i < 5; i++)
+    {
+        motor3508_group.motors[i].target_speed = 0;
+    }
 }
 
 void AutoControl_Process(void)
