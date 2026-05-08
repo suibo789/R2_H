@@ -9,8 +9,10 @@
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
 #define AUTO_HEIGHT_END_MM          85U      /* 高度下阈值（mm） */
-#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
+#define AUTO_ID5_HALF_NEG_SPEED     (-1000)  /* ID5 负向半速 */
 #define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF3 置位后等待立时间（ms） */
+#define AUTO_DOWN_BRAKE_SPEED       450       /* 下楼停止前的短时反向刹车速度 */
+#define AUTO_DOWN_BRAKE_MS          120U      /* 反向刹车脉冲时间(ms) */
 #define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
@@ -28,7 +30,8 @@ typedef enum
     AUTO_DOWN_WAIT_LOW,
     AUTO_DOWN_BACKING,
     AUTO_DOWN_WAIT_CYL_SETTLE,
-    AUTO_DOWN_WAIT_STOP
+    AUTO_DOWN_WAIT_STOP,
+    AUTO_DOWN_BRAKE_PULSE
 } AutoDownState_t;
 
 static AutoLiftState_t s_lift_state = AUTO_LIFT_IDLE;
@@ -198,7 +201,7 @@ void AutoControl_AbortAll(void)
 void AutoControl_Process(void)
 {
     const int16_t chassis_back_speed = -500; /* 5000 的 1/10 负值 */
-    const int16_t id5_half_pos_speed = 2500; /* ID5 正向半速 */
+    const int16_t id5_half_pos_speed = 1150; /* 下楼 ID5 小轮速度，原 2500 的一半 */
     uint32_t now = HAL_GetTick();
 
     switch (s_lift_state)
@@ -285,6 +288,16 @@ void AutoControl_Process(void)
             {
                 HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
+                s_down_state_tick = now;
+                s_down_state = AUTO_DOWN_BRAKE_PULSE;
+            }
+            break;
+
+        case AUTO_DOWN_BRAKE_PULSE:
+            /* 停止瞬间先给短时反向扭矩，帮助及时刹住底盘 */
+            AutoControl_SetChassisSpeedWithDir(AUTO_DOWN_BRAKE_SPEED);
+            if ((uint32_t)(now - s_down_state_tick) >= AUTO_DOWN_BRAKE_MS)
+            {
                 AutoControl_SetChassisSpeedWithDir(0);
                 s_down_state = AUTO_DOWN_IDLE;
             }
