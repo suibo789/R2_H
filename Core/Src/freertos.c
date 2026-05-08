@@ -668,6 +668,18 @@ void MotorControlTaskFunction(void *argument) {
             }
         }
 
+        AutoControl_Process();
+        //自动下楼梯接管程序
+        {
+            int16_t auto_chassis_speed;
+            if (AutoControl_GetChassisSpeedCmd(&auto_chassis_speed) != 0U)
+            {
+                const float WHEEL_CIRCUMFERENCE = 2 * 3.14159f * WHEEL_RADIUS;
+                vx = (float)auto_chassis_speed * WHEEL_CIRCUMFERENCE / 360.0f;
+                vy = 0.0f;
+            }
+        }
+
         // --------------------------
         // 步骤2：计算四个轮子的目标线速度（m/s）
         // --------------------------
@@ -722,10 +734,6 @@ void MotorControlTaskFunction(void *argument) {
         for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) {
             motor3508_group.motors[i].target_speed = 0;
         }
-
-
-
-        AutoControl_Process();
         Motor3508_AngleControl();
         Motor3508_SpeedControl();
 

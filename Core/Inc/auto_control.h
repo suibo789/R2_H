@@ -39,6 +39,7 @@ void AutoControl_RunLiftUntilHeightDrop(void);
 
 /* 自动流程非阻塞推进（在控制任务周期调用） */
 void AutoControl_Process(void);
+uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd);
 
 /* 新任务：同步将 ID6 与脉塔电机移动到指定目标
  * id6_target_ecd: 3508 ID6 的目标总 ECD
