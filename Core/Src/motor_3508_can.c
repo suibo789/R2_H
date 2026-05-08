@@ -590,20 +590,20 @@ static void CAN2_Send_DAMIAO_Frame(uint16_t can_id, uint8_t tx_data[8])
     }
 }
 
-void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, int32_t angleControl, uint16_t maxSpeed)
+void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, float p_des, float v_des)
 {
     uint8_t tx_data[8] = {0};
+    uint16_t ctrl_id = (uint16_t)(can_id + 0x100U);
 
-    tx_data[0] = 0xA4U;
-    tx_data[1] = 0x00U;
-    tx_data[2] = (uint8_t)(maxSpeed & 0xFFU);
-    tx_data[3] = (uint8_t)((maxSpeed >> 8) & 0xFFU);
-    tx_data[4] = (uint8_t)(angleControl & 0xFF);
-    tx_data[5] = (uint8_t)((angleControl >> 8) & 0xFF);
-    tx_data[6] = (uint8_t)((angleControl >> 16) & 0xFF);
-    tx_data[7] = (uint8_t)((angleControl >> 24) & 0xFF);
+    /* 协议: 位置速度模式控制帧
+     * StdId = 0x100 + ID
+     * D[0..3] = p_des(float, little-endian)
+     * D[4..7] = v_des(float, little-endian)
+     */
+    memcpy(&tx_data[0], &p_des, sizeof(float));
+    memcpy(&tx_data[4], &v_des, sizeof(float));
 
-    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+    CAN2_Send_DAMIAO_Frame(ctrl_id, tx_data);
 }
 
 void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id)
@@ -611,6 +611,13 @@ void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id)
     uint8_t tx_data[8] = {0};
 
     tx_data[0] = 0x64U;
+    CAN2_Send_DAMIAO_Frame(can_id, tx_data);
+}
+
+void CAN2_Send_DAMIAO_SavePositionZeroToFlashCmd(uint16_t can_id)
+{
+    /* 协议4.7: 保存位置零点，D0~D7 = FF FF FF FF FF FF FF FE */
+    uint8_t tx_data[8] = {0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFEU};
     CAN2_Send_DAMIAO_Frame(can_id, tx_data);
 }
 

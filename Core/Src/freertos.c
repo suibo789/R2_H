@@ -1,4 +1,4 @@
-/* USER CODE BEGIN Header */
+﻿/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * File Name          : freertos.c
@@ -58,9 +58,10 @@
 #define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
 #define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
 
-#define DAMIAO_MOTOR_CAN_ID            0x101U
-#define DAMIAO_ZERO_TARGET_ANGLE       0
-#define DAMIAO_ZERO_MAX_SPEED          60U
+#define DAMIAO_MOTOR_CAN_ID            0x01U
+#define DAMIAO_ZERO_TARGET_ANGLE       0.0f
+#define DAMIAO_ZERO_MAX_SPEED          5.0f        // rad/s
+#define DAMIAO_ZERO_SAVE_DELAY_MS      4500U
 
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
@@ -78,6 +79,41 @@
 #define ID7_TARGET_ECD_X     0          // 初始时的 total_ecd
 
 
+/*
+ * 宏逐条说明：
+ * MOTOR6_CUBE_ANGLE_STEP：
+ *   方块模式下，ID6 每个控制周期的目标角增量（用于角度环累加）。
+ * MOTOR7_WEAPON_ANGLE_STEP：
+ *   武器模式下，ID7 每个控制周期的目标角增量。
+ * MYACTUATOR_WEAPON_ANGLE_STEP：
+ *   脉塔电机 A4 位置模式下，每周期目标角增量（单位：0.01度）。
+ * MYACTUATOR_WEAPON_MAX_SPEED：
+ *   脉塔 A4 绝对位置指令的最大速度限制（单位：dps）。
+ * DAMIAO_MOTOR_CAN_ID：
+ *   达妙电机的 CAN 标准帧 ID。
+ * DAMIAO_ZERO_TARGET_ANGLE：
+ *   达妙“回零保持”任务的目标角（0 表示零点，单位：0.01度）。
+ * DAMIAO_ZERO_MAX_SPEED：
+ *   达妙回零时使用的最大速度限制（单位：dps）。
+ * CONTROL_TASK_PERIOD_MS：
+ *   电机控制主任务周期（单位：ms）。
+ * COMM_TASK_PERIOD_MS：
+ *   通信任务周期（单位：ms）。
+ * MONITOR_TASK_PERIOD_MS：
+ *   系统监控/打印任务周期（单位：ms）。
+ * NET_CTRL_TIMEOUT_MS：
+ *   上位机网络控制超时保护阈值（单位：ms）。
+ * DMIMU_CAN_ID：
+ *   发送给 IMU 的命令目标 ID。
+ * DMIMU_MST_ID：
+ *   IMU 返回给主控的回包 ID。
+ * DMIMU_CAN_HANDLE：
+ *   IMU 使用的 CAN 口句柄（当前绑定 hcan2）。
+ * ID7_TARGET_ECD_Y：
+ *   武器模式下 ID7 的对接位（标定值）。
+ * ID7_TARGET_ECD_X：
+ *   武器模式下 ID7 的初始位（标定值）。
+ */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -779,10 +815,17 @@ void MyActuatorZeroTaskFunction(void *argument)
 void DamiaoHoldZeroTaskFunction(void *argument)
 {
     (void)argument;
+    uint8_t zero_set_done = 0U;
 
     for (;;)
     {
+        if (zero_set_done == 0U) {
+            /* 上电后等待一段时间，再进入零点保持控制 */
+            osDelay(DAMIAO_ZERO_SAVE_DELAY_MS);
+            zero_set_done = 1U;
+        }
         CAN2_Send_DAMIAO_EnableCmd(DAMIAO_MOTOR_CAN_ID);
+        // CAN2_Send_DAMIAO_SavePositionZeroToFlashCmd(DAMIAO_MOTOR_CAN_ID);
         CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
             DAMIAO_MOTOR_CAN_ID,
             DAMIAO_ZERO_TARGET_ANGLE,
@@ -812,36 +855,38 @@ void SystemMonitorTaskFunction(void *argument)
 
     /* 原来的打印先注释掉，当前只保留网口链路诊断打印 */
 	    {
-	    //   int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
-	    //   int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-	    //   if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 120U)) {
-	    //       printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d\r\n",
-	    //              (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	    //              (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	    //              (int)yaw_target_cdeg, (int)yaw_actual_cdeg);
-	    //   } else {
-	    //       printf("网口失联，进入超时保护\r\n");
-	    //   }
+	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
+	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
+	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 500U)) {
+	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d | ir3:%u ir6:%u\r\n",
+	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg,
+	                 (unsigned int)tinyf3_distance, (unsigned int)tinyf6_distance);
+	      } else {
+	          printf("网口失联，进入超时保护 | ir3:%u ir6:%u\r\n",
+	                 (unsigned int)tinyf3_distance, (unsigned int)tinyf6_distance);
+	      }
 	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
 	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
 	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
 	    //          (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
-          {
-              int32_t myact_angle_cdeg = 0;
-              uint8_t myact_angle_valid;
+        //   {
+        //       int32_t myact_angle_cdeg = 0;
+        //       uint8_t myact_angle_valid;
 
-              CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
-              myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+        //       CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+        //       myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
-              if (myact_angle_valid != 0U) {
-                  printf("ID6 ecd:%u | MYACT angle:%ld(0.01deg)\r\n",
-                         (unsigned int)motor3508_group.motors[5].ecd,
-                         (long)myact_angle_cdeg);
-              } else {
-                  printf("ID6 ecd:%u | MYACT angle:NA\r\n",
-                         (unsigned int)motor3508_group.motors[5].ecd);
-              }
-          }
+        //       if (myact_angle_valid != 0U) {
+        //           printf("ID6 ecd:%u | MYACT angle:%ld(0.01deg)\r\n",
+        //                  (unsigned int)motor3508_group.motors[5].ecd,
+        //                  (long)myact_angle_cdeg);
+        //       } else {
+        //           printf("ID6 ecd:%u | MYACT angle:NA\r\n",
+        //                  (unsigned int)motor3508_group.motors[5].ecd);
+        //       }
+        //   }
 
 	    //   NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
 	    //   net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);

@@ -50,6 +50,15 @@ typedef struct
 
 static AutoSyncTask_t s_sync_task = {0};
 
+static void AutoControl_SetChassisSpeedWithDir(int16_t speed_cmd)
+{
+    static const int8_t k_motor_dir[4] = {-1, -1, 1, 1};
+    for (int i = 0; i < 4; i++)
+    {
+        motor3508_group.motors[i].target_speed = (int16_t)(speed_cmd * k_motor_dir[i]);
+    }
+}
+
 static int32_t AutoControl_AbsS32(int32_t x)
 {
     return (x >= 0) ? x : -x;
@@ -239,25 +248,20 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_WAIT_LOW:
-            if (tinyf6_distance < AUTO_HEIGHT_END_MM)
+            if ((tinyf6_distance < AUTO_HEIGHT_END_MM) &&
+                (tinyf3_distance < AUTO_HEIGHT_END_MM))
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    motor3508_group.motors[i].target_speed = chassis_back_speed;
-                }
+                AutoControl_SetChassisSpeedWithDir(chassis_back_speed);
                 s_down_state = AUTO_DOWN_BACKING;
             }
             break;
 
         case AUTO_DOWN_BACKING:
             /* 下楼倒退阶段，每周期持续保持底盘倒退速度 */
-            for (int i = 0; i < 4; i++)
-            {
-                motor3508_group.motors[i].target_speed = chassis_back_speed;
-            }
+            AutoControl_SetChassisSpeedWithDir(chassis_back_speed);
             if (tinyf6_distance > AUTO_HEIGHT_START_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
                 s_down_state_tick = now;
                 s_down_state = AUTO_DOWN_WAIT_CYL_SETTLE;
             }
@@ -265,10 +269,7 @@ void AutoControl_Process(void)
 
         case AUTO_DOWN_WAIT_CYL_SETTLE:
             /* 与上楼共用同一气缸建立时间：PF3 拉高后先等待，再进入后续动作 */
-            for (int i = 0; i < 4; i++)
-            {
-                motor3508_group.motors[i].target_speed = chassis_back_speed;
-            }
+            AutoControl_SetChassisSpeedWithDir(chassis_back_speed);
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
                 motor3508_group.motors[4].target_speed = id5_half_pos_speed;
@@ -278,19 +279,13 @@ void AutoControl_Process(void)
 
         case AUTO_DOWN_WAIT_STOP:
             /* 等待停止条件期间，持续保持“底盘倒退 + ID5 正向半速” */
-            for (int i = 0; i < 4; i++)
-            {
-                motor3508_group.motors[i].target_speed = chassis_back_speed;
-            }
+            AutoControl_SetChassisSpeedWithDir(chassis_back_speed);
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
-                for (int i = 0; i < 4; i++)
-                {
-                    motor3508_group.motors[i].target_speed = 0;
-                }
+                AutoControl_SetChassisSpeedWithDir(0);
                 s_down_state = AUTO_DOWN_IDLE;
             }
             break;
