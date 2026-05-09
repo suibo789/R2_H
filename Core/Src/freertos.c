@@ -709,8 +709,10 @@ void MotorControlTaskFunction(void *argument) {
         motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
         motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
 
-         // ch[1]仅在升降模式控制ID5，其他模式下ID5停转
-        if (MODE == MODE_LIFT_CONTROL) {
+         // ch[1]仅在升降模式控制ID5，自动上/下楼运行时不覆盖自动速度
+        if (AutoControl_IsMotionRunning() != 0U) {
+            /* ID5 is controlled by AutoControl_Process(). */
+        } else if (MODE == MODE_LIFT_CONTROL) {
             int16_t ch1_val = RC_Receive_ch(1);
             int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
             if (m5_target > 5000) m5_target = 5000;
@@ -861,20 +863,14 @@ void SystemMonitorTaskFunction(void *argument)
   for(;;)
   {
 
-    /* 原来的打印先注释掉，当前只保留网口链路诊断打印 */
+	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
 	    {
-	      int16_t yaw_target_cdeg = g_host_target_yaw_cdeg;
-	      int16_t yaw_actual_cdeg = NetCtrl_GetYawRaw();
-	      if ((RC_GetInputSource() == RC_INPUT_SOURCE_NET) && (RC_GetNetAgeMs() <= 500U)) {
-	          printf("NET ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d | yaw_t:%d yaw_a:%d | ir3:%u ir6:%u\r\n",
-	                 (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	                 (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	                 (int)yaw_target_cdeg, (int)yaw_actual_cdeg,
-	                 (unsigned int)tinyf3_distance, (unsigned int)tinyf6_distance);
-	      } else {
-	          printf("网口失联，进入超时保护 | ir3:%u ir6:%u\r\n",
-	                 (unsigned int)tinyf3_distance, (unsigned int)tinyf6_distance);
-	      }
+	      uint32_t net_age_ms = RC_GetNetAgeMs();
+	      uint32_t rc_age_ms = RC_GetRcAgeMs();
+	      printf("rx_age_ms net:%lu rc:%lu\r\n",
+	             (unsigned long)net_age_ms,
+	             (unsigned long)rc_age_ms);
+	    }
 	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
 	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
 	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
@@ -913,10 +909,8 @@ void SystemMonitorTaskFunction(void *argument)
 	    //          (unsigned long)net_frame_ok,
 	    //          (unsigned long)net_frame_crc_err,
 	    //          (unsigned long)net_frame_format_err);
-	    
-	    }
 
-    osDelay(MONITOR_TASK_PERIOD_MS);
+	    osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
 }

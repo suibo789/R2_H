@@ -188,6 +188,11 @@ uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
     return s_sync_task.running;
 }
 
+uint8_t AutoControl_IsMotionRunning(void)
+{
+    return ((s_lift_state != AUTO_LIFT_IDLE) || (s_down_state != AUTO_DOWN_IDLE)) ? 1U : 0U;
+}
+
 void AutoControl_AbortAll(void)
 {
     s_lift_state = AUTO_LIFT_IDLE;
