@@ -21,7 +21,7 @@
   //黄佳阳
   
   
-  
+ // -691472    -674021
   
   
 /* USER CODE END Header */
@@ -52,7 +52,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define MOTOR6_CUBE_ANGLE_STEP    62        // 每周期角度增量
+#define MOTOR6_CUBE_ANGLE_STEP    6         // 每周期角度增量
 #define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
 
 #define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
@@ -370,7 +370,7 @@ void MotorControlTaskFunction(void *argument) {
     uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
     uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
-    uint8_t ch7_sync_trigger_latched = 0U;      /* ch6=2 && ch7=3: trigger once */
+    uint8_t ch7_sync_trigger_latched = 0U;      /* ch7=3 触发一次（按 ch6 子模式分流） */
     RC_InputSource_t last_input_source = RC_INPUT_SOURCE_SAFE;
 
 
@@ -484,7 +484,6 @@ void MotorControlTaskFunction(void *argument) {
         }
         else if(MODE == MODE_CUBE)     // 方块控制模式
         {
-            int16_t ch1_val = RC_Receive_ch(1); // 摇杆通道：用于位置增量（超过死区才累加/累减）
             int16_t ch6_val = RC_Receive_ch(6); // 模式子通道：1=3508(ID6)控制，2=脉塔位置环控制
             int16_t ch7_val = RC_Receive_ch(7); // 触发同步任务通道：ch7=3 时可触发
 
@@ -493,44 +492,27 @@ void MotorControlTaskFunction(void *argument) {
             switch (ch6_val)
             {
                 case 1:
-                    // 方块升降：沿用ID6角度环逻辑
-                    if(cube_lift_ref_inited == 0)
-                    {
-                        target_angleID6 = (int32_t)(motor3508_group.motors[5].total_ecd * 360.0f / ENCODER_MAX);
-                        cube_lift_ref_inited = 1;
-                    }
-
-                    if(ch1_val > 0){
-                        target_angleID6 += MOTOR6_CUBE_ANGLE_STEP;
-                    } else if(ch1_val < -0){
-                        target_angleID6 -= MOTOR6_CUBE_ANGLE_STEP;
-                    }
+                    // ID6手动增量已禁用：由 ch7 触发“夹取高处方块姿态”函数统一下发目标
                     break;
 
                 case 2:
-                    // 脉塔位置环：ch5=2且ch6=2时，仅按ch1增量修改目标角
-                    cube_lift_ref_inited = 0;
-                    if(ch1_val > 0){
-                        target_angle_MYACTUATOR += MYACTUATOR_WEAPON_ANGLE_STEP;
-                    } else if(ch1_val < 0){
-                        target_angle_MYACTUATOR -= MYACTUATOR_WEAPON_ANGLE_STEP;
-                    }
+                    /* ch6=2 预留空白 */
                     break;
 
                 default:
+                    /* ch6=3 预留空白 */
                     break;
             }
 
-            if ((ch6_val == 2) && (ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
+            if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
-                AutoControl_RunID6AndMyActToTarget(
-                    target_angleID6,
-                    target_angle_MYACTUATOR,
-                    (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
-                );
+                if (ch6_val == 1)
+                {
+                    AutoControl_RunHighCubeGrabPose();
+                }
             }
-            else if ((ch6_val != 2) || (ch7_val != 3))
+            else if (ch7_val != 3)
             {
                 ch7_sync_trigger_latched = 0U;
             }
@@ -723,7 +705,9 @@ void MotorControlTaskFunction(void *argument) {
         } 
 
         // ID6-ID12角度控制
-        motor3508_group.motors[5].target_angle = target_angleID6;
+        if (AutoControl_IsID6AndMyActTaskRunning() == 0U) {
+            motor3508_group.motors[5].target_angle = target_angleID6;
+        }
         motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
         motor3508_group.motors[7].target_angle = target_angleID8;  // ID8 (CAN2 ID=2)
         motor3508_group.motors[8].target_angle = target_angleID9;
@@ -864,33 +848,33 @@ void SystemMonitorTaskFunction(void *argument)
   {
 
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
-	    {
-	      uint32_t net_age_ms = RC_GetNetAgeMs();
-	      uint32_t rc_age_ms = RC_GetRcAgeMs();
-	      printf("rx_age_ms net:%lu rc:%lu\r\n",
-	             (unsigned long)net_age_ms,
-	             (unsigned long)rc_age_ms);
-	    }
+	    // {
+	    //   uint32_t net_age_ms = RC_GetNetAgeMs();
+	    //   uint32_t rc_age_ms = RC_GetRcAgeMs();
+	    //   printf("rx_age_ms net:%lu rc:%lu\r\n",
+	    //          (unsigned long)net_age_ms,
+	    //          (unsigned long)rc_age_ms);
+	    // }
 	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
 	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
 	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
 	    //          (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
-        //   {
-        //       int32_t myact_angle_cdeg = 0;
-        //       uint8_t myact_angle_valid;
+          {
+              int32_t myact_angle_cdeg = 0;
+              uint8_t myact_angle_valid;
 
-        //       CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
-        //       myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+              CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+              myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
-        //       if (myact_angle_valid != 0U) {
-        //           printf("ID6 ecd:%u | MYACT angle:%ld(0.01deg)\r\n",
-        //                  (unsigned int)motor3508_group.motors[5].ecd,
-        //                  (long)myact_angle_cdeg);
-        //       } else {
-        //           printf("ID6 ecd:%u | MYACT angle:NA\r\n",
-        //                  (unsigned int)motor3508_group.motors[5].ecd);
-        //       }
-        //   }
+              if (myact_angle_valid != 0U) {
+                  printf("ID6 total_ecd:%ld | MYACT angle:%ld(0.01deg)\r\n",
+                         (long)motor3508_group.motors[5].total_ecd,
+                         (long)myact_angle_cdeg);
+              } else {
+                  printf("ID6 total_ecd:%ld | MYACT angle:NA\r\n",
+                         (long)motor3508_group.motors[5].total_ecd);
+              }
+          }
 
 	    //   NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
 	    //   net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);

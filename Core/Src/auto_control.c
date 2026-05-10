@@ -16,6 +16,12 @@
 #define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
+#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (-674021) /* 夹取高处方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 8000     /* 夹取高处方块：脉塔目标(0.01°) */
+#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   60U      /* 夹取高处方块：脉塔速度 */
+#define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
+#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS 0.0f     /* 夹取高处方块：达妙目标位置 */
+#define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  5.0f     /* 夹取高处方块：达妙速度 */
 
 typedef enum
 {
@@ -51,9 +57,32 @@ typedef struct
     int32_t id6_target_ecd;
     int32_t myact_target_cdeg;
     uint16_t myact_max_speed;
+    uint8_t damiao_enable;
+    uint16_t damiao_can_id;
+    float damiao_target_pos;
+    float damiao_max_speed;
 } AutoSyncTask_t;
 
 static AutoSyncTask_t s_sync_task = {0};
+
+static void AutoControl_StartSyncTask(int32_t id6_target_ecd,
+                                      int32_t myact_target_cdeg,
+                                      uint16_t myact_max_speed,
+                                      uint8_t damiao_enable,
+                                      uint16_t damiao_can_id,
+                                      float damiao_target_pos,
+                                      float damiao_max_speed)
+{
+    s_sync_task.running = 1U;
+    s_sync_task.start_tick = HAL_GetTick();
+    s_sync_task.id6_target_ecd = id6_target_ecd;
+    s_sync_task.myact_target_cdeg = myact_target_cdeg;
+    s_sync_task.myact_max_speed = myact_max_speed;
+    s_sync_task.damiao_enable = damiao_enable;
+    s_sync_task.damiao_can_id = damiao_can_id;
+    s_sync_task.damiao_target_pos = damiao_target_pos;
+    s_sync_task.damiao_max_speed = damiao_max_speed;
+}
 
 static void AutoControl_SetChassisSpeedCmd(int16_t speed_cmd)
 {
@@ -167,20 +196,46 @@ void AutoControl_RunDownstairs(void)
     s_down_state = AUTO_DOWN_WAIT_LOW;
 }
 
-/* 新任务：同步将 ID6 与脉塔电机移动到指定目标
+/* 新任务：同步将 ID6、脉塔与达妙电机移动到指定目标
  * id6_target_ecd: 3508 ID6 的目标总 ECD
  * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
  * myact_max_speed: 脉塔最大速度限制（设备单位）
+ * damiao_enable: 达妙控制使能（0=不控制，1=控制）
+ * damiao_can_id: 达妙 CAN ID
+ * damiao_target_pos: 达妙目标位置
+ * damiao_max_speed: 达妙最大速度
  */
 void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
                                         int32_t myact_target_cdeg,
-                                        uint16_t myact_max_speed)
+                                        uint16_t myact_max_speed,
+                                        uint8_t damiao_enable,
+                                        uint16_t damiao_can_id,
+                                        float damiao_target_pos,
+                                        float damiao_max_speed)
 {
-    s_sync_task.running = 1U;
-    s_sync_task.start_tick = HAL_GetTick();
-    s_sync_task.id6_target_ecd = id6_target_ecd;
-    s_sync_task.myact_target_cdeg = myact_target_cdeg;
-    s_sync_task.myact_max_speed = myact_max_speed;
+    AutoControl_StartSyncTask(
+        id6_target_ecd,
+        myact_target_cdeg,
+        myact_max_speed,
+        damiao_enable,
+        damiao_can_id,
+        damiao_target_pos,
+        damiao_max_speed
+    );
+}
+
+void AutoControl_RunHighCubeGrabPose(void)
+{
+    /* 夹取高处方块姿态 */
+    AutoControl_StartSyncTask(
+        AUTO_CUBE_HIGH_ID6_TARGET_ECD,
+        AUTO_CUBE_HIGH_MYACT_TARGET_CDEG,
+        AUTO_CUBE_HIGH_MYACT_MAX_SPEED,
+        1U,
+        AUTO_CUBE_HIGH_DAMIAO_CAN_ID,
+        AUTO_CUBE_HIGH_DAMIAO_TARGET_POS,
+        AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED
+    );
 }
 
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
@@ -203,6 +258,7 @@ void AutoControl_AbortAll(void)
     s_chassis_speed_cmd_active = 0U;
     s_chassis_speed_cmd = 0;
     s_sync_task.running = 0U;
+    s_sync_task.damiao_enable = 0U;
 
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
@@ -334,8 +390,9 @@ void AutoControl_Process(void)
         uint8_t id6_done;
         uint8_t myact_done;
 
-        /* 1) 持续写入 ID6 位置环目标 */
-        motor3508_group.motors[5].target_angle = s_sync_task.id6_target_ecd;
+        /* 1) 持续写入 ID6 位置环目标（total_ecd -> 角度） */
+        motor3508_group.motors[5].target_angle =
+            (int32_t)(s_sync_task.id6_target_ecd * 360.0f / ENCODER_MAX);
 
         /* 2) 持续下发脉塔目标并读取当前位置角度 */
         CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
@@ -344,6 +401,17 @@ void AutoControl_Process(void)
         );
         CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
         myact_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+
+        /* 3) 达妙目标：纳入同一同步任务 */
+        if (s_sync_task.damiao_enable != 0U)
+        {
+            CAN2_Send_DAMIAO_EnableCmd(s_sync_task.damiao_can_id);
+            CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+                s_sync_task.damiao_can_id,
+                s_sync_task.damiao_target_pos,
+                s_sync_task.damiao_max_speed
+            );
+        }
 
         id6_err = motor3508_group.motors[5].total_ecd - s_sync_task.id6_target_ecd;
         id6_done = (AutoControl_AbsS32(id6_err) <= AUTO_SYNC_ID6_TOL_ECD) ? 1U : 0U;

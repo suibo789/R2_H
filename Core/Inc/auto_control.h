@@ -42,14 +42,24 @@ void AutoControl_Process(void);
 uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd);
 uint8_t AutoControl_IsMotionRunning(void);
 
-/* 新任务：同步将 ID6 与脉塔电机移动到指定目标
+/* 新任务：同步将 ID6、脉塔与达妙电机移动到指定目标
  * id6_target_ecd: 3508 ID6 的目标总 ECD
  * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
  * myact_max_speed: 脉塔最大速度限制（设备单位）
+ * damiao_enable: 达妙控制使能（0=不控制，1=控制）
+ * damiao_can_id: 达妙 CAN ID
+ * damiao_target_pos: 达妙目标位置
+ * damiao_max_speed: 达妙最大速度
  */
 void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
                                         int32_t myact_target_cdeg,
-                                        uint16_t myact_max_speed);
+                                        uint16_t myact_max_speed,
+                                        uint8_t damiao_enable,
+                                        uint16_t damiao_can_id,
+                                        float damiao_target_pos,
+                                        float damiao_max_speed);
+/* 夹取高处方块姿态 */
+void AutoControl_RunHighCubeGrabPose(void);
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
 void AutoControl_AbortAll(void);
 

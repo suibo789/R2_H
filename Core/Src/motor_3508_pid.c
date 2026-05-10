@@ -204,8 +204,8 @@ void Motor3508_AngleControl(void) {
         float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, motor->total_ecd * 360.0f / ENCODER_MAX);
         
         if (i == 5) {
-            if (speed_target > 7000.0f) speed_target = 7000.0f;
-            else if (speed_target < -7000.0f) speed_target = -7000.0f;
+            if (speed_target > 700.0f) speed_target = 700.0f;
+            else if (speed_target < -700.0f) speed_target = -700.0f;
         } else {
             if (speed_target > 3500.0f) speed_target = 3500.0f;
             else if (speed_target < -3500.0f) speed_target = -3500.0f;
