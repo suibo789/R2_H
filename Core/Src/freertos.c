@@ -61,7 +61,7 @@
 #define DAMIAO_MOTOR_CAN_ID            0x01U
 #define DAMIAO_ZERO_TARGET_ANGLE       0.0f
 #define DAMIAO_ZERO_MAX_SPEED          5.0f        // rad/s
-#define DAMIAO_ZERO_SAVE_DELAY_MS      4500U
+#define DMID6_MYACT_INIT_DELAY_MS      800U        // 上电后等待通信稳定，再做三电机零点保持初始化
 
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
@@ -192,9 +192,9 @@ const osThreadAttr_t MyActuatorZeroTask_attributes = {
   .priority = (osPriority_t) osPriorityLow,
 };
 
-osThreadId_t DamiaoHoldZeroTaskHandle;
-const osThreadAttr_t DamiaoHoldZeroTask_attributes = {
-  .name = "DamiaoZeroTask",
+osThreadId_t DMid6MyActInitTaskHandle;
+const osThreadAttr_t DMid6MyActInitTask_attributes = {
+  .name = "DMid6MyActInit",
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
@@ -207,7 +207,7 @@ void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
 void PressureSensorTaskFunction(void *argument); 
 void MyActuatorZeroTaskFunction(void *argument);
-void DamiaoHoldZeroTaskFunction(void *argument);
+void DMid6MyActInitTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -255,7 +255,8 @@ void MX_FREERTOS_Init(void) {
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
-  DamiaoHoldZeroTaskHandle = osThreadNew(DamiaoHoldZeroTaskFunction, NULL, &DamiaoHoldZeroTask_attributes);
+  /* Create one-shot init task: delay then trigger ID6/MYACT/DAMIAO zero-hold via AutoControl. */
+  DMid6MyActInitTaskHandle = osThreadNew(DMid6MyActInitTaskFunction, NULL, &DMid6MyActInitTask_attributes);
 
   /* Disable zeroing task: do not create MyActuatorZeroTask thread. */
   MyActuatorZeroTaskHandle = NULL;
@@ -503,7 +504,7 @@ void MotorControlTaskFunction(void *argument) {
                     /* ch6=3 预留空白 */
                     break;
             }
-
+            //夹取高处方块的姿态动作
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
@@ -542,18 +543,7 @@ void MotorControlTaskFunction(void *argument) {
             weapon_ref_inited = 0;
             ch7_sync_trigger_latched = 0U;
         }
-        if (g_myactuator_zero_target_reset_request != 0U) {
-            target_angle_MYACTUATOR = 0;
-            g_myactuator_zero_target_reset_request = 0U;
-        }
-
-        // 脉塔始终保持A4位置环；零点设置过程中暂时停发，避免与 0x64/0x76 冲突
-        if (g_myactuator_zeroing_in_progress == 0U) {
-            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
-                target_angle_MYACTUATOR,
-                (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED
-            );
-        }
+        /* MYACT target is written only by AutoControl sync task. */
 
         // --------------------------
         // 步骤1：读取遥控器通道并映射为vx、vy、vw
@@ -705,9 +695,7 @@ void MotorControlTaskFunction(void *argument) {
         } 
 
         // ID6-ID12角度控制
-        if (AutoControl_IsID6AndMyActTaskRunning() == 0U) {
-            motor3508_group.motors[5].target_angle = target_angleID6;
-        }
+        // ID6 target is written only by AutoControl sync task.
         motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
         motor3508_group.motors[7].target_angle = target_angleID8;  // ID8 (CAN2 ID=2)
         motor3508_group.motors[8].target_angle = target_angleID9;
@@ -806,27 +794,21 @@ void MyActuatorZeroTaskFunction(void *argument)
     }
 }
 
-void DamiaoHoldZeroTaskFunction(void *argument)
+void DMid6MyActInitTaskFunction(void *argument)
 {
     (void)argument;
-    uint8_t zero_set_done = 0U;
-
-    for (;;)
-    {
-        if (zero_set_done == 0U) {
-            /* 上电后等待一段时间，再进入零点保持控制 */
-            osDelay(DAMIAO_ZERO_SAVE_DELAY_MS);
-            zero_set_done = 1U;
-        }
-        CAN2_Send_DAMIAO_EnableCmd(DAMIAO_MOTOR_CAN_ID);
-        // CAN2_Send_DAMIAO_SavePositionZeroToFlashCmd(DAMIAO_MOTOR_CAN_ID);
-        CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
-            DAMIAO_MOTOR_CAN_ID,
-            DAMIAO_ZERO_TARGET_ANGLE,
-            DAMIAO_ZERO_MAX_SPEED
-        );
-        osDelay(20);
-    }
+    /* 上电后等待通信稳定，再触发一次三电机零点保持任务 */
+    osDelay(DMID6_MYACT_INIT_DELAY_MS);
+    AutoControl_RunID6AndMyActToTarget(
+        0,                      // ID6 target ecd
+        0,                      // MYACT target cdeg
+        (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED,
+        1U,                     // enable DAMIAO
+        DAMIAO_MOTOR_CAN_ID,
+        DAMIAO_ZERO_TARGET_ANGLE,
+        DAMIAO_ZERO_MAX_SPEED
+    );
+    osThreadExit();
 }
 /* USER CODE END Application */
 

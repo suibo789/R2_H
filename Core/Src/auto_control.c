@@ -82,6 +82,12 @@ static void AutoControl_StartSyncTask(int32_t id6_target_ecd,
     s_sync_task.damiao_can_id = damiao_can_id;
     s_sync_task.damiao_target_pos = damiao_target_pos;
     s_sync_task.damiao_max_speed = damiao_max_speed;
+
+    /* 达妙使能只在任务启动时发送一次，避免周期内占满邮箱导致位置帧被丢 */
+    if (damiao_enable != 0U)
+    {
+        CAN2_Send_DAMIAO_EnableCmd(damiao_can_id);
+    }
 }
 
 static void AutoControl_SetChassisSpeedCmd(int16_t speed_cmd)
@@ -405,7 +411,6 @@ void AutoControl_Process(void)
         /* 3) 达妙目标：纳入同一同步任务 */
         if (s_sync_task.damiao_enable != 0U)
         {
-            CAN2_Send_DAMIAO_EnableCmd(s_sync_task.damiao_can_id);
             CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
                 s_sync_task.damiao_can_id,
                 s_sync_task.damiao_target_pos,
