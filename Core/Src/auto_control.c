@@ -303,6 +303,19 @@ void AutoControl_RunTranCubeGrabPose(void)
         AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
     );
 }
+void AutoControl_RuninitialCubeGrabPose(void)
+{
+    /* 初始姿态 */
+    AutoControl_StartSyncTask(
+        AUTO_CUBE_LOW_ID6_TARGET_ECD,
+        AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
+        AUTO_CUBE_PUT_MYACT_MAX_SPEED,
+        1U,
+        AUTO_CUBE_PUT_DAMIAO_CAN_ID,
+        AUTO_CUBE_LOW_DAMIAO_TARGET_POS,
+        AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
+    );
+}
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
 {
     return s_sync_task.running;

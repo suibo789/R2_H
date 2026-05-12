@@ -495,15 +495,23 @@ void MotorControlTaskFunction(void *argument) {
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
+                if (ch6_val == 0)
+                {
+                    AutoControl_RuninitialCubeGrabPose();
+                }
                 if (ch6_val == 1)
                 {
-                    AutoControl_RunLowCubeGrabPose();
+                    AutoControl_RunHighCubeGrabPose();
                 }
 				if (ch6_val == 2)
                 {
-                    AutoControl_RunTranCubeGrabPose();
+                    AutoControl_RunLowCubeGrabPose();
                 }
 				if (ch6_val == 3)
+                {
+                    AutoControl_RunTranCubeGrabPose();
+                }
+                if (ch6_val == 4)
                 {
                     AutoControl_RunPutCubeGrabPose();
                 }

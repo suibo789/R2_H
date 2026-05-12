@@ -129,22 +129,6 @@ static int16_t RC_ClampS16(int16_t value, int16_t min_v, int16_t max_v)
     return value;
 }
 
-static int16_t RC_MapSwitch13(int16_t value)
-{
-    return (value == 3) ? 3 : 1;
-}
-
-static int16_t RC_MapSwitch123(int16_t value)
-{
-    if (value <= 1) {
-        return 1;
-    }
-    if (value >= 3) {
-        return 3;
-    }
-    return 2;
-}
-
 /* SAFE 模式默认值：摇杆归零，开关置 1 */
 static void RC_SetSafeDefaultChannels(void)
 {
@@ -312,12 +296,9 @@ void RC_NetControl_UpdateChannels(const int16_t *channels, uint8_t count)
         net_ch[i] = RC_ApplyStickDeadband(stick);
     }
 
-    net_ch[4] = RC_MapSwitch13(channels[4]);
-    net_ch[5] = RC_MapSwitch123(channels[5]);
-    net_ch[6] = RC_MapSwitch123(channels[6]);
-    net_ch[7] = RC_MapSwitch13(channels[7]);
-    net_ch[8] = RC_MapSwitch13(channels[8]);
-    net_ch[9] = RC_MapSwitch13(channels[9]);
+    for (i = 4U; i < 10U; i++) {
+        net_ch[i] = channels[i];
+    }
 
     rc_net_seen_once = 1U;
     rc_net_last_update_tick = HAL_GetTick();
