@@ -184,10 +184,10 @@ const osThreadAttr_t PressureSensorTask_attributes = {
   .priority = (osPriority_t) osPriorityBelowNormal, // 优先级建议低于电机控制
 };
 
-/* 脉塔零点设置任务句柄与属性 */
-osThreadId_t MyActuatorZeroTaskHandle;
-const osThreadAttr_t MyActuatorZeroTask_attributes = {
-  .name = "MyActZeroTask",
+/* 脉塔+达妙零点设置任务句柄与属性 */
+osThreadId_t MyActDamiaoZeroTaskHandle;
+const osThreadAttr_t MyActDamiaoZeroTask_attributes = {
+  .name = "MyActDamiaoZeroTask",
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
@@ -206,7 +206,7 @@ void ModeChangeTaskFunction(void *argument);
 void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
 void PressureSensorTaskFunction(void *argument); 
-void MyActuatorZeroTaskFunction(void *argument);
+void MyActDamiaoZeroTaskFunction(void *argument);
 void DMid6MyActInitTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -258,9 +258,9 @@ void MX_FREERTOS_Init(void) {
   /* Create one-shot init task: delay then trigger ID6/MYACT/DAMIAO zero-hold via AutoControl. */
   DMid6MyActInitTaskHandle = osThreadNew(DMid6MyActInitTaskFunction, NULL, &DMid6MyActInitTask_attributes);
 
-  /* Disable zeroing task: do not create MyActuatorZeroTask thread. */
-  MyActuatorZeroTaskHandle = NULL;
-  // MyActuatorZeroTaskHandle = osThreadNew(MyActuatorZeroTaskFunction, NULL, &MyActuatorZeroTask_attributes);
+  /* Disable zeroing task: do not create MyActDamiaoZeroTask thread. */
+  MyActDamiaoZeroTaskHandle = NULL;
+  // MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -490,20 +490,7 @@ void MotorControlTaskFunction(void *argument) {
 
             weapon_ref_inited = 0;
 
-            switch (ch6_val)
-            {
-                case 1:
-                    // ID6手动增量已禁用：由 ch7 触发“夹取高处方块姿态”函数统一下发目标
-                    break;
 
-                case 2:
-                    /* ch6=2 预留空白 */
-                    break;
-
-                default:
-                    /* ch6=3 预留空白 */
-                    break;
-            }
             //夹取高处方块的姿态动作
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
@@ -762,12 +749,12 @@ void PressureSensorTaskFunction(void *argument)
 }
 
 /*
- * 脉塔零点设置任务：
+ * 脉塔+达妙零点设置任务：
  * 1) 监视 ch8
  * 2) 当 ch8 从非 3 切换到 3 时，触发一次“当前位置写零点”
- * 3) 顺序执行 Stop -> SetZero -> SystemReset -> A4(0)
+ * 3) 顺序执行 MyAct Stop -> MyAct SetZero -> Damiao SetZero -> MyAct Reset -> A4(0)
  */
-void MyActuatorZeroTaskFunction(void *argument)
+void MyActDamiaoZeroTaskFunction(void *argument)
 {
     int16_t ch8_last = RC_Receive_ch(8);
 
@@ -786,6 +773,9 @@ void MyActuatorZeroTaskFunction(void *argument)
 
             CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
             osDelay(50);
+
+            CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO_MOTOR_CAN_ID);
+            osDelay(20);
 
             CAN2_Send_MYACTUATOR_SystemResetCmd();
             osDelay(800);
