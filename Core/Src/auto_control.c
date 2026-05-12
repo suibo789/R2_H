@@ -34,6 +34,9 @@
 #define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
 #define AUTO_CUBE_PUT_DAMIAO_TARGET_POS 3.14f     /* 放置方块：达妙目标位置 */
 #define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  5.0f     /* 放置方块：达妙速度 */
+#define AUTO_SYNC_MYACT_CMD_PERIOD_MS   20U
+#define AUTO_SYNC_MYACT_READ_PERIOD_MS  50U
+#define AUTO_SYNC_DAMIAO_CMD_PERIOD_MS  20U
 typedef enum
 {
     AUTO_LIFT_IDLE = 0,
@@ -65,6 +68,9 @@ typedef struct
 {
     uint8_t running;
     uint32_t start_tick;
+    uint32_t myact_cmd_tick;
+    uint32_t myact_read_tick;
+    uint32_t damiao_cmd_tick;
     int32_t id6_target_ecd;
     int32_t myact_target_cdeg;
     uint16_t myact_max_speed;
@@ -86,6 +92,9 @@ static void AutoControl_StartSyncTask(int32_t id6_target_ecd,
 {
     s_sync_task.running = 1U;
     s_sync_task.start_tick = HAL_GetTick();
+    s_sync_task.myact_cmd_tick = 0U;
+    s_sync_task.myact_read_tick = 0U;
+    s_sync_task.damiao_cmd_tick = 0U;
     s_sync_task.id6_target_ecd = id6_target_ecd;
     s_sync_task.myact_target_cdeg = myact_target_cdeg;
     s_sync_task.myact_max_speed = myact_max_speed;
@@ -442,7 +451,7 @@ void AutoControl_Process(void)
         int32_t myact_angle_cdeg = 0;
         int32_t id6_err;
         int32_t myact_err = 0;
-        uint8_t myact_valid;
+        uint8_t myact_valid = 0U;
         uint8_t id6_done;
         uint8_t myact_done;
 
@@ -451,21 +460,37 @@ void AutoControl_Process(void)
             (int32_t)(s_sync_task.id6_target_ecd * 360.0f / ENCODER_MAX);
 
         /* 2) 持续下发脉塔目标并读取当前位置角度 */
-        CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
-            s_sync_task.myact_target_cdeg,
-            s_sync_task.myact_max_speed
-        );
-        CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+        if ((s_sync_task.myact_cmd_tick == 0U) ||
+            ((uint32_t)(now - s_sync_task.myact_cmd_tick) >= AUTO_SYNC_MYACT_CMD_PERIOD_MS))
+        {
+            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
+                s_sync_task.myact_target_cdeg,
+                s_sync_task.myact_max_speed
+            );
+            s_sync_task.myact_cmd_tick = now;
+        }
+
+        if ((s_sync_task.myact_read_tick == 0U) ||
+            ((uint32_t)(now - s_sync_task.myact_read_tick) >= AUTO_SYNC_MYACT_READ_PERIOD_MS))
+        {
+            CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+            s_sync_task.myact_read_tick = now;
+        }
         myact_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
         /* 3) 达妙目标：纳入同一同步任务 */
         if (s_sync_task.damiao_enable != 0U)
         {
-            CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
-                s_sync_task.damiao_can_id,
-                s_sync_task.damiao_target_pos,
-                s_sync_task.damiao_max_speed
-            );
+            if ((s_sync_task.damiao_cmd_tick == 0U) ||
+                ((uint32_t)(now - s_sync_task.damiao_cmd_tick) >= AUTO_SYNC_DAMIAO_CMD_PERIOD_MS))
+            {
+                CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+                    s_sync_task.damiao_can_id,
+                    s_sync_task.damiao_target_pos,
+                    s_sync_task.damiao_max_speed
+                );
+                s_sync_task.damiao_cmd_tick = now;
+            }
         }
 
         id6_err = motor3508_group.motors[5].total_ecd - s_sync_task.id6_target_ecd;

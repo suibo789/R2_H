@@ -342,7 +342,6 @@ void Motor3508_Send_All_Cmd(void) {
     // 发送第二帧
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan1, &tx_header, tx_data, &tx_mailbox);
-		osDelay(2);
         if (status != HAL_OK) {
 //            printf("CAN1 0x1FF发送失败: %d\r\n", status);
         }
@@ -385,7 +384,6 @@ void Motor3508_Send_All_Cmd(void) {
     
     if (HAL_CAN_GetTxMailboxesFreeLevel(&hcan2) > 0) {
         status = HAL_CAN_AddTxMessage(&hcan2, &tx_header, tx_data, &tx_mailbox);
-		osDelay(2);
         if (status != HAL_OK) {
 //            printf("CAN2 0x1FF发送失败: %d\r\n", status);
         }
