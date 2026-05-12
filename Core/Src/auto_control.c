@@ -270,7 +270,7 @@ void AutoControl_RunLowCubeGrabPose(void)
 
 void AutoControl_RunPutCubeGrabPose(void)
 {
-    /* 放置方块姿态 */
+    /* 放置方块到存储结构姿态 */
     AutoControl_StartSyncTask(
         AUTO_CUBE_PUT_ID6_TARGET_ECD,
         AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
@@ -278,6 +278,19 @@ void AutoControl_RunPutCubeGrabPose(void)
         1U,
         AUTO_CUBE_PUT_DAMIAO_CAN_ID,
         AUTO_CUBE_PUT_DAMIAO_TARGET_POS,
+        AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
+    );
+}
+void AutoControl_RunTranCubeGrabPose(void)
+{
+    /* 吸取与放置到存储结构之间的过渡姿态 */
+    AutoControl_StartSyncTask(
+        AUTO_CUBE_PUT_ID6_TARGET_ECD,
+        AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
+        AUTO_CUBE_PUT_MYACT_MAX_SPEED,
+        1U,
+        AUTO_CUBE_PUT_DAMIAO_CAN_ID,
+        AUTO_CUBE_LOW_DAMIAO_TARGET_POS,
         AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
     );
 }
