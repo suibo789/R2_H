@@ -1,4 +1,4 @@
-﻿/* USER CODE BEGIN Header */
+/* USER CODE BEGIN Header */
 /**
   ******************************************************************************
   * File Name          : freertos.c
@@ -511,6 +511,14 @@ void MotorControlTaskFunction(void *argument) {
                 if (ch6_val == 1)
                 {
                     AutoControl_RunHighCubeGrabPose();
+                }
+				if (ch6_val == 2)
+                {
+                    AutoControl_RunLowCubeGrabPose();
+                }
+				if (ch6_val == 3)
+                {
+                    AutoControl_RunPutCubeGrabPose();
                 }
             }
             else if (ch7_val != 3)

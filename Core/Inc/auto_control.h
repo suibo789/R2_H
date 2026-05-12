@@ -60,6 +60,8 @@ void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
                                         float damiao_max_speed);
 /* 夹取高处方块姿态 */
 void AutoControl_RunHighCubeGrabPose(void);
+void AutoControl_RunLowCubeGrabPose(void);			
+void AutoControl_RunPutCubeGrabPose(void);										
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
 void AutoControl_AbortAll(void);
 
