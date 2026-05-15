@@ -495,26 +495,6 @@ void MotorControlTaskFunction(void *argument) {
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
-                // if (ch6_val == 0)
-                // {
-                //     AutoControl_RuninitialCubeGrabPose();
-                // }
-                // if (ch6_val == 1)
-                // {
-                //     AutoControl_RunHighCubeGrabPose();
-                // }
-				// if (ch6_val == 2)
-                // {
-                //     AutoControl_RunLowCubeGrabPose();
-                // }
-				// if (ch6_val == 3)
-                // {
-                //     AutoControl_RunTranCubeGrabPose();
-                // }
-                // if (ch6_val == 4)
-                // {
-                //     AutoControl_RunPutCubeGrabPose();
-                // }
                 if (ch6_val == 0)
                 {
                     AutoControl_RuninitialCubeGrabPose();
@@ -525,16 +505,36 @@ void MotorControlTaskFunction(void *argument) {
                 }
 				if (ch6_val == 2)
                 {
-                    AutoControl_RunTranCubeGrabPose();
+                    AutoControl_RunLowCubeGrabPose();
                 }
 				if (ch6_val == 3)
                 {
-                    AutoControl_RunPutCubeGrabPose();
+                    AutoControl_RunTranCubeGrabPose();
                 }
                 if (ch6_val == 4)
                 {
-                    AutoControl_RunLowCubeGrabPose();
+                    AutoControl_RunPutCubeGrabPose();
                 }
+                // if (ch6_val == 0)
+                // {
+                //     AutoControl_RuninitialCubeGrabPose();
+                // }
+                // if (ch6_val == 1)
+                // {
+                //     AutoControl_RunHighCubeGrabPose();
+                // }
+				// if (ch6_val == 2)
+                // {
+                //     AutoControl_RunTranCubeGrabPose();
+                // }
+				// if (ch6_val == 3)
+                // {
+                //     AutoControl_RunPutCubeGrabPose();
+                // }
+                // if (ch6_val == 4)
+                // {
+                //     AutoControl_RunLowCubeGrabPose();
+                // }
             }
             else if (ch7_val != 3)
             {
@@ -856,33 +856,33 @@ void SystemMonitorTaskFunction(void *argument)
   {
 
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
-	    // {
-	    //   uint32_t net_age_ms = RC_GetNetAgeMs();
-	    //   uint32_t rc_age_ms = RC_GetRcAgeMs();
-	    //   printf("rx_age_ms net:%lu rc:%lu\r\n",
-	    //          (unsigned long)net_age_ms,
-	    //          (unsigned long)rc_age_ms);
-	    // }
-	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
-	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	    //          (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
-          {
-              int32_t myact_angle_cdeg = 0;
-              uint8_t myact_angle_valid;
+	    {
+	      uint32_t net_age_ms = RC_GetNetAgeMs();
+	      uint32_t rc_age_ms = RC_GetRcAgeMs();
+	      printf("rx_age_ms net:%lu rc:%lu\r\n",
+	             (unsigned long)net_age_ms,
+	             (unsigned long)rc_age_ms);
+	    }
+	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
+	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	             (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
+        //   {
+        //       int32_t myact_angle_cdeg = 0;
+        //       uint8_t myact_angle_valid;
 
-              CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
-              myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
+        //       CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
+        //       myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
-              if (myact_angle_valid != 0U) {
-                  printf("ID6 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
-                         (long)motor3508_group.motors[5].total_ecd,
-                         (long)myact_angle_cdeg);
-              } else {
-                  printf("ID6 total_ecd:%ld | MYACT angle:NA\r\n",
-                         (long)motor3508_group.motors[5].total_ecd);
-              }
-          }
+        //       if (myact_angle_valid != 0U) {
+        //           printf("ID6 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
+        //                  (long)motor3508_group.motors[5].total_ecd,
+        //                  (long)myact_angle_cdeg);
+        //       } else {
+        //           printf("ID6 total_ecd:%ld | MYACT angle:NA\r\n",
+        //                  (long)motor3508_group.motors[5].total_ecd);
+        //       }
+        //   }
 
 	    osDelay(MONITOR_TASK_PERIOD_MS);
   }

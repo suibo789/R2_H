@@ -4,7 +4,7 @@
 #include "stm32f4xx_hal_can.h"
 // 全局变量定义
 Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
-#define ID6_ANGLE_SPEED_LIMIT 2000.0f   //升降电机的位置环速度限幅
+#define ID6_ANGLE_SPEED_LIMIT 2150.0f   //升降电机的位置环速度限幅
 /**
  * @brief  限幅函数（宏定义）
  */

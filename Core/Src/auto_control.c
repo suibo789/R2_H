@@ -16,24 +16,24 @@
 #define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
-
+    
 #define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6 目标(total_ecd) */
-#define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 9000     /* 夹取高处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   35U      /* 夹取高处方块：脉塔速度 */
+#define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 9450     /* 夹取高处方块：脉塔目标(0.01°) */
+#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   41U      /* 夹取高处方块：脉塔速度 */
 #define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
 #define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS 0.17f     /* 夹取高处方块：达妙目标位置 */
 #define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
 
 #define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6 目标(total_ecd) */
-#define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 9000     /* 夹取低处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_LOW_MYACT_MAX_SPEED   60U      /* 夹取低处方块：脉塔速度 */
+#define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 9450     /* 夹取低处方块：脉塔目标(0.01°) */
+#define AUTO_CUBE_LOW_MYACT_MAX_SPEED   65U      /* 夹取低处方块：脉塔速度 */
 #define AUTO_CUBE_LOW_DAMIAO_CAN_ID     0x01U    /* 夹取低处方块：达妙 CAN ID */
 #define AUTO_CUBE_LOW_DAMIAO_TARGET_POS 0.17f     /* 夹取低处方块：达妙目标位置 */
 #define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  2.5f     /* 夹取低处方块：达妙速度 */
 
 #define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_PUT_MYACT_TARGET_CDEG 0     /* 放置方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_PUT_MYACT_MAX_SPEED   60U      /* 放置方块：脉塔速度 */
+#define AUTO_CUBE_PUT_MYACT_MAX_SPEED   65U      /* 放置方块：脉塔速度 */
 #define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
 #define AUTO_CUBE_PUT_DAMIAO_TARGET_POS 3.31f     /* 放置方块：达妙目标位置 */
 #define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  2.5f     /* 放置方块：达妙速度 */
@@ -42,8 +42,8 @@
 #define AUTO_CUBE_TRAN_MYACT_TARGET_CDEG 0     /* 过渡姿态：脉塔目标(0.01°) */
 #define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   80U      /* 过渡姿态：脉塔速度 */
 #define AUTO_CUBE_TRAN_DAMIAO_CAN_ID     0x01U    /* 过渡姿态：达妙 CAN ID */
-#define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS 3.31f     /* 过渡姿态：达妙目标位置 */
-#define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.5f     /* 过渡姿态：达妙速度 */
+#define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS 0.17f     /* 过渡姿态：达妙目标位置 */
+#define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.25f     /* 过渡姿态：达妙速度 */
 
 #define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6 目标(total_ecd) */
 #define AUTO_CUBE_ZERO_MYACT_TARGET_CDEG 0     /* 初始姿态：脉塔目标(0.01°) */
