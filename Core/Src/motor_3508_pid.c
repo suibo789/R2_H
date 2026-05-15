@@ -4,7 +4,7 @@
 #include "stm32f4xx_hal_can.h"
 // 全局变量定义
 Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
-
+#define ID6_ANGLE_SPEED_LIMIT 2000.0f   //升降电机的位置环速度限幅
 /**
  * @brief  限幅函数（宏定义）
  */
@@ -12,6 +12,8 @@ Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
     if (val > max) val = max;     \
     else if (val < min) val = min; \
 } while(0)
+
+
 
 /**
  * @brief  PID参数初始化（速度环+角度环）
@@ -204,8 +206,8 @@ void Motor3508_AngleControl(void) {
         float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, motor->total_ecd * 360.0f / ENCODER_MAX);
         
         if (i == 5) {
-            if (speed_target > 700.0f) speed_target = 700.0f;
-            else if (speed_target < -700.0f) speed_target = -700.0f;
+            if (speed_target > ID6_ANGLE_SPEED_LIMIT) speed_target = ID6_ANGLE_SPEED_LIMIT;
+            else if (speed_target < -ID6_ANGLE_SPEED_LIMIT) speed_target = -ID6_ANGLE_SPEED_LIMIT;
         } else {
             if (speed_target > 3500.0f) speed_target = 3500.0f;
             else if (speed_target < -3500.0f) speed_target = -3500.0f;

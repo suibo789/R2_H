@@ -16,24 +16,42 @@
 #define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
-#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (-674021) /* 夹取高处方块：ID6 目标(total_ecd) */
+
+#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 9000     /* 夹取高处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   60U      /* 夹取高处方块：脉塔速度 */
+#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   35U      /* 夹取高处方块：脉塔速度 */
 #define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
-#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS 0.0f     /* 夹取高处方块：达妙目标位置 */
-#define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  5.0f     /* 夹取高处方块：达妙速度 */
-#define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取高处方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS 0.17f     /* 夹取高处方块：达妙目标位置 */
+#define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
+
+#define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 9000     /* 夹取低处方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_LOW_MYACT_MAX_SPEED   60U      /* 夹取低处方块：脉塔速度 */
 #define AUTO_CUBE_LOW_DAMIAO_CAN_ID     0x01U    /* 夹取低处方块：达妙 CAN ID */
-#define AUTO_CUBE_LOW_DAMIAO_TARGET_POS 0.0f     /* 夹取低处方块：达妙目标位置 */
-#define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  5.0f     /* 夹取低处方块：达妙速度 */
-#define AUTO_CUBE_PUT_ID6_TARGET_ECD   (-234000) /* 放置方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_LOW_DAMIAO_TARGET_POS 0.17f     /* 夹取低处方块：达妙目标位置 */
+#define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  2.5f     /* 夹取低处方块：达妙速度 */
+
+#define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_PUT_MYACT_TARGET_CDEG 0     /* 放置方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_PUT_MYACT_MAX_SPEED   60U      /* 放置方块：脉塔速度 */
 #define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
-#define AUTO_CUBE_PUT_DAMIAO_TARGET_POS 3.14f     /* 放置方块：达妙目标位置 */
-#define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  5.0f     /* 放置方块：达妙速度 */
+#define AUTO_CUBE_PUT_DAMIAO_TARGET_POS 3.31f     /* 放置方块：达妙目标位置 */
+#define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  2.5f     /* 放置方块：达妙速度 */
+
+#define AUTO_CUBE_TRAN_ID6_TARGET_ECD   (234000) /* 过渡姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_TRAN_MYACT_TARGET_CDEG 0     /* 过渡姿态：脉塔目标(0.01°) */
+#define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   80U      /* 过渡姿态：脉塔速度 */
+#define AUTO_CUBE_TRAN_DAMIAO_CAN_ID     0x01U    /* 过渡姿态：达妙 CAN ID */
+#define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS 3.31f     /* 过渡姿态：达妙目标位置 */
+#define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.5f     /* 过渡姿态：达妙速度 */
+
+#define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_ZERO_MYACT_TARGET_CDEG 0     /* 初始姿态：脉塔目标(0.01°) */
+#define AUTO_CUBE_ZERO_MYACT_MAX_SPEED   60U      /* 初始姿态：脉塔速度 */
+#define AUTO_CUBE_ZERO_DAMIAO_CAN_ID     0x01U    /* 初始姿态：达妙 CAN ID */
+#define AUTO_CUBE_ZERO_DAMIAO_TARGET_POS 0.17f     /* 初始姿态：达妙目标位置 */
+#define AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED  3.6f     /* 初始姿态：达妙速度 */
+
 #define AUTO_SYNC_MYACT_CMD_PERIOD_MS   20U
 #define AUTO_SYNC_MYACT_READ_PERIOD_MS  50U
 #define AUTO_SYNC_DAMIAO_CMD_PERIOD_MS  20U
@@ -294,26 +312,26 @@ void AutoControl_RunTranCubeGrabPose(void)
 {
     /* 吸取与放置到存储结构之间的过渡姿态 */
     AutoControl_StartSyncTask(
-        AUTO_CUBE_PUT_ID6_TARGET_ECD,
-        AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
-        AUTO_CUBE_PUT_MYACT_MAX_SPEED,
+        AUTO_CUBE_TRAN_ID6_TARGET_ECD,
+        AUTO_CUBE_TRAN_MYACT_TARGET_CDEG,
+        AUTO_CUBE_TRAN_MYACT_MAX_SPEED,
         1U,
-        AUTO_CUBE_PUT_DAMIAO_CAN_ID,
-        AUTO_CUBE_LOW_DAMIAO_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
+        AUTO_CUBE_TRAN_DAMIAO_CAN_ID,
+        AUTO_CUBE_TRAN_DAMIAO_TARGET_POS,
+        AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED
     );
 }
 void AutoControl_RuninitialCubeGrabPose(void)
 {
     /* 初始姿态 */
     AutoControl_StartSyncTask(
-        AUTO_CUBE_LOW_ID6_TARGET_ECD,
-        AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
-        AUTO_CUBE_PUT_MYACT_MAX_SPEED,
+        AUTO_CUBE_ZERO_ID6_TARGET_ECD,
+        AUTO_CUBE_ZERO_MYACT_TARGET_CDEG,
+        AUTO_CUBE_ZERO_MYACT_MAX_SPEED,
         1U,
-        AUTO_CUBE_PUT_DAMIAO_CAN_ID,
-        AUTO_CUBE_LOW_DAMIAO_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
+        AUTO_CUBE_ZERO_DAMIAO_CAN_ID,
+        AUTO_CUBE_ZERO_DAMIAO_TARGET_POS,
+        AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED
     );
 }
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void)

@@ -59,7 +59,7 @@
 #define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
 
 #define DAMIAO_MOTOR_CAN_ID            0x01U
-#define DAMIAO_ZERO_TARGET_ANGLE       0.0f
+#define DAMIAO_ZERO_TARGET_ANGLE       0.17f
 #define DAMIAO_ZERO_MAX_SPEED          5.0f        // rad/s
 #define DMID6_MYACT_INIT_DELAY_MS      800U        // 上电后等待通信稳定，再做三电机零点保持初始化
 
@@ -495,6 +495,26 @@ void MotorControlTaskFunction(void *argument) {
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
+                // if (ch6_val == 0)
+                // {
+                //     AutoControl_RuninitialCubeGrabPose();
+                // }
+                // if (ch6_val == 1)
+                // {
+                //     AutoControl_RunHighCubeGrabPose();
+                // }
+				// if (ch6_val == 2)
+                // {
+                //     AutoControl_RunLowCubeGrabPose();
+                // }
+				// if (ch6_val == 3)
+                // {
+                //     AutoControl_RunTranCubeGrabPose();
+                // }
+                // if (ch6_val == 4)
+                // {
+                //     AutoControl_RunPutCubeGrabPose();
+                // }
                 if (ch6_val == 0)
                 {
                     AutoControl_RuninitialCubeGrabPose();
@@ -505,15 +525,15 @@ void MotorControlTaskFunction(void *argument) {
                 }
 				if (ch6_val == 2)
                 {
-                    AutoControl_RunLowCubeGrabPose();
+                    AutoControl_RunTranCubeGrabPose();
                 }
 				if (ch6_val == 3)
                 {
-                    AutoControl_RunTranCubeGrabPose();
+                    AutoControl_RunPutCubeGrabPose();
                 }
                 if (ch6_val == 4)
                 {
-                    AutoControl_RunPutCubeGrabPose();
+                    AutoControl_RunLowCubeGrabPose();
                 }
             }
             else if (ch7_val != 3)
@@ -855,7 +875,7 @@ void SystemMonitorTaskFunction(void *argument)
               myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
               if (myact_angle_valid != 0U) {
-                  printf("ID6 total_ecd:%ld | MYACT angle:%ld(0.01deg)\r\n",
+                  printf("ID6 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
                          (long)motor3508_group.motors[5].total_ecd,
                          (long)myact_angle_cdeg);
               } else {
@@ -863,24 +883,6 @@ void SystemMonitorTaskFunction(void *argument)
                          (long)motor3508_group.motors[5].total_ecd);
               }
           }
-
-	    //   NetCtrl_GetDebugCounters(&net_rx_bytes, &net_frame_ok, &net_frame_crc_err, &net_frame_format_err);
-	    //   net_sock_sr = Read_W5500_SOCK_1Byte(0, Sn_SR);
-	    //   net_phycfgr = Read_W5500_1Byte(PHYCFGR);
-	    //   printf("NET_DBG src=%u age=%lu enable=%u present=%u s0=0x%02X sr=0x%02X phy=0x%02X link=%u irq=%u rx=%lu ok=%lu crc=%lu fmt=%lu\r\n",
-	    //          (unsigned int)RC_GetInputSource(),
-	    //          (unsigned long)RC_GetNetAgeMs(),
-	    //          (unsigned int)RC_NetControl_IsEnabled(),
-	    //          (unsigned int)W5500_Present,
-	    //          (unsigned int)S0_State,
-	    //          (unsigned int)net_sock_sr,
-	    //          (unsigned int)net_phycfgr,
-	    //          (unsigned int)((net_phycfgr & LINK) != 0U),
-	    //          (unsigned int)W5500_Interrupt,
-	    //          (unsigned long)net_rx_bytes,
-	    //          (unsigned long)net_frame_ok,
-	    //          (unsigned long)net_frame_crc_err,
-	    //          (unsigned long)net_frame_format_err);
 
 	    osDelay(MONITOR_TASK_PERIOD_MS);
   }
