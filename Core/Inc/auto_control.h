@@ -65,7 +65,8 @@ void AutoControl_RunHighCubeGrabPose(void);
 void AutoControl_RunLowCubeGrabPose(void);//夹取低处方块姿态			
 void AutoControl_RunPutCubeGrabPose(void);//放置到存储结构的姿态
 void AutoControl_RunTranCubeGrabPose(void);//吸取与放置到存储结构之间的过渡姿态	
-void AutoControl_RuninitialCubeGrabPose(void);//初始姿态									
+void AutoControl_RuninitialCubeGrabPose(void);//初始姿态
+void AutoControl_RunPUTmidCubeGrabPose(void); //放中间方块姿态									
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
 void AutoControl_AbortAll(void);
 

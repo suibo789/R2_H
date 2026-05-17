@@ -52,6 +52,13 @@
 #define AUTO_CUBE_ZERO_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 初始姿态：达妙目标位置 */
 #define AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED  3.6f     /* 初始姿态：达妙速度 */
 
+#define AUTO_CUBE_PUTMID_ID6_TARGET_ECD   (355000) /* 放中间方块姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG 0     /* 放中间方块姿态：脉塔目标(0.01°) */
+#define AUTO_CUBE_PUTMID_MYACT_MAX_SPEED   60U      /* 放中间方块姿态：脉塔速度 */
+#define AUTO_CUBE_PUTMID_DAMIAO_CAN_ID     0x01U    /* 放中间方块姿态：达妙 CAN ID */
+#define AUTO_CUBE_PUTMID_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 放中间方块姿态：达妙目标位置 */
+#define AUTO_CUBE_PUTMID_DAMIAO_MAX_SPEED  3.6f     /* 放中间方块姿态：达妙速度 */
+
 #define AUTO_SYNC_MYACT_CMD_PERIOD_MS   20U
 #define AUTO_SYNC_MYACT_READ_PERIOD_MS  50U
 #define AUTO_SYNC_DAMIAO_CMD_PERIOD_MS  20U
@@ -332,6 +339,19 @@ void AutoControl_RuninitialCubeGrabPose(void)
         AUTO_CUBE_ZERO_DAMIAO_CAN_ID,
         AUTO_CUBE_ZERO_DAMIAO_TARGET_POS,
         AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED
+    );
+}
+void AutoControl_RunPUTmidCubeGrabPose(void)
+{
+    /* 放中间方块姿态 */
+    AutoControl_StartSyncTask(
+        AUTO_CUBE_PUTMID_ID6_TARGET_ECD,
+        AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG,
+        AUTO_CUBE_PUTMID_MYACT_MAX_SPEED,
+        1U,
+        AUTO_CUBE_PUTMID_DAMIAO_CAN_ID,
+        AUTO_CUBE_PUTMID_DAMIAO_TARGET_POS,
+        AUTO_CUBE_PUTMID_DAMIAO_MAX_SPEED
     );
 }
 uint8_t AutoControl_IsID6AndMyActTaskRunning(void)

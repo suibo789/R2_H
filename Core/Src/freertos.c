@@ -515,6 +515,10 @@ void MotorControlTaskFunction(void *argument) {
                 {
                     AutoControl_RunPutCubeGrabPose();
                 }
+                if (ch6_val == 5)
+                {
+                    AutoControl_RunPUTmidCubeGrabPose();
+                }
                 //遥控器测试版本
                 // if (ch6_val == 0)
                 // {
