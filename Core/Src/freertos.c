@@ -59,7 +59,6 @@
 #define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
 
 #define DAMIAO_MOTOR_CAN_ID            0x01U
-#define DAMIAO_ZERO_TARGET_ANGLE       0.17f
 #define DAMIAO_ZERO_MAX_SPEED          5.0f        // rad/s
 #define DMID6_MYACT_INIT_DELAY_MS      800U        // 上电后等待通信稳定，再做三电机零点保持初始化
 
@@ -92,7 +91,7 @@
  * DAMIAO_MOTOR_CAN_ID：
  *   达妙电机的 CAN 标准帧 ID。
  * DAMIAO_ZERO_TARGET_ANGLE：
- *   达妙“回零保持”任务的目标角（0 表示零点，单位：0.01度）。
+ *   达妙基准目标角，自动姿态以此为零点设置参考。
  * DAMIAO_ZERO_MAX_SPEED：
  *   达妙回零时使用的最大速度限制（单位：dps）。
  * CONTROL_TASK_PERIOD_MS：
@@ -495,6 +494,7 @@ void MotorControlTaskFunction(void *argument) {
             if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
             {
                 ch7_sync_trigger_latched = 1U;
+                //上位机版本
                 if (ch6_val == 0)
                 {
                     AutoControl_RuninitialCubeGrabPose();
@@ -515,6 +515,7 @@ void MotorControlTaskFunction(void *argument) {
                 {
                     AutoControl_RunPutCubeGrabPose();
                 }
+                //遥控器测试版本
                 // if (ch6_val == 0)
                 // {
                 //     AutoControl_RuninitialCubeGrabPose();
@@ -585,7 +586,7 @@ void MotorControlTaskFunction(void *argument) {
             /* 可调参数（平移 + 锁航向）：建议只调这里 */
             const int16_t yaw_lock_err_deadband_cdeg = 10;   // 航向误差死区(0.1°)
             const float yaw_lock_vw_limit_idle = 2.40f;      // 低平移时航向修正上限(rad/s)
-            const float yaw_lock_vw_limit_move = 0.80f;      // 高平移时航向修正上限(rad/s)
+            const float yaw_lock_vw_limit_move = 2.00f;      // 高平移时航向修正上限(rad/s)
             const float yaw_lock_move_blend_start = 0.05f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
             const float yaw_lock_move_blend_full = 0.45f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
             const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
