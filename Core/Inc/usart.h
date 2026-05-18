@@ -61,8 +61,10 @@ extern volatile uint8_t usart6_current_buffer;
 
 extern volatile uint16_t tinyf3_distance;
 extern volatile uint8_t tinyf3_confidence;
+extern volatile uint32_t tinyf3_last_update_ms;
 extern volatile uint16_t tinyf6_distance;
 extern volatile uint8_t tinyf6_confidence;
+extern volatile uint32_t tinyf6_last_update_ms;
 
 /* USER CODE BEGIN Private defines */
 

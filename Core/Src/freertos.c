@@ -66,6 +66,7 @@
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
 #define NET_CTRL_TIMEOUT_MS        150U
+#define IR_SENSOR_OFFLINE_TIMEOUT_MS 500U
 
 /* DM-IMU CAN 配置（按实物ID/接线修改） */
 #define DMIMU_CAN_ID               0x01U
@@ -588,18 +589,18 @@ void MotorControlTaskFunction(void *argument) {
             float vw_limit;
 
             /* 可调参数（平移 + 锁航向）：建议只调这里 */
-            const int16_t yaw_lock_err_deadband_cdeg = 10;   // 航向误差死区(0.1°)
-            const float yaw_lock_vw_limit_idle = 2.40f;      // 低平移时航向修正上限(rad/s)
-            const float yaw_lock_vw_limit_move = 2.00f;      // 高平移时航向修正上限(rad/s)
-            const float yaw_lock_move_blend_start = 0.05f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
-            const float yaw_lock_move_blend_full = 0.45f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
+            const int16_t yaw_lock_err_deadband_cdeg = 8;    // 航向误差死区(0.08°)
+            const float yaw_lock_vw_limit_idle = 3.00f;      // 低平移时航向修正上限(rad/s)
+            const float yaw_lock_vw_limit_move = 2.45f;      // 高平移时航向修正上限(rad/s)
+            const float yaw_lock_move_blend_start = 0.08f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
+            const float yaw_lock_move_blend_full = 0.60f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
             const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
             const int16_t yaw_lock_min_output_err_cdeg = 100; // 小角度补偿窗口上限(1.0°)
             const int16_t yaw_lock_mid_output_err_cdeg = 500; // 中小角度补偿窗口上限(5.0°)
-            const float yaw_lock_vw_min = 0.04f;             // 小角度最小修正角速度(rad/s)
-            const float yaw_lock_vw_near_limit = 0.08f;      // 小角度区最大修正角速度(rad/s)
-            const float yaw_lock_vw_mid_min = 0.12f;         // 1°~5° 区间最小修正角速度(rad/s)
-            const float yaw_lock_vw_mid_limit = 0.16f;       // 1°~5° 区间最大修正角速度(rad/s)
+            const float yaw_lock_vw_min = 0.08f;             // 小角度最小修正角速度(rad/s)
+            const float yaw_lock_vw_near_limit = 0.16f;      // 小角度区最大修正角速度(rad/s)
+            const float yaw_lock_vw_mid_min = 0.22f;         // 1°~5° 区间最小修正角速度(rad/s)
+            const float yaw_lock_vw_mid_limit = 0.32f;       // 1°~5° 区间最大修正角速度(rad/s)
 
             //航向角pid超时保护
             if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
@@ -862,16 +863,38 @@ void SystemMonitorTaskFunction(void *argument)
 
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
 	    {
-	      uint32_t net_age_ms = RC_GetNetAgeMs();
-	      uint32_t rc_age_ms = RC_GetRcAgeMs();
-	      printf("rx_age_ms net:%lu rc:%lu\r\n",
-	             (unsigned long)net_age_ms,
-	             (unsigned long)rc_age_ms);
-	    }
-	      printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
-	             (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-	             (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-	             (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
+	    //   uint32_t net_age_ms = RC_GetNetAgeMs();
+	    //   uint32_t rc_age_ms = RC_GetRcAgeMs();
+	    //   printf("rx_age_ms net:%lu rc:%lu\r\n",
+	    //          (unsigned long)net_age_ms,
+	    //          (unsigned long)rc_age_ms);
+	    // }
+	    //   printf("ch0:%d ch1:%d ch2:%d ch3:%d ch4:%d ch5:%d ch6:%d ch7:%d ch8:%d ch9:%d\r\n",
+	    //          (int)RC_Receive_ch(0), (int)RC_Receive_ch(1), (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+	    //          (int)RC_Receive_ch(4), (int)RC_Receive_ch(5), (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+	    //          (int)RC_Receive_ch(8), (int)RC_Receive_ch(9));
+            uint32_t now_ms = HAL_GetTick();
+            uint16_t ir3_distance_mm = tinyf3_distance;
+            uint16_t ir6_distance_mm = tinyf6_distance;
+            uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
+                                  ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+            uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
+                                  ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+
+            if ((ir3_online != 0U) && (ir6_online != 0U)) {
+                printf("ir u3:%u u6:%u\r\n",
+                       (unsigned int)ir3_distance_mm,
+                       (unsigned int)ir6_distance_mm);
+            } else if (ir3_online != 0U) {
+                printf("ir u3:%u u6:OFF\r\n",
+                       (unsigned int)ir3_distance_mm);
+            } else if (ir6_online != 0U) {
+                printf("ir u3:OFF u6:%u\r\n",
+                       (unsigned int)ir6_distance_mm);
+            } else {
+                printf("ir u3:OFF u6:OFF\r\n");
+            }
+        }
         //   {
         //       int32_t myact_angle_cdeg = 0;
         //       uint8_t myact_angle_valid;

@@ -65,6 +65,9 @@ uint8_t usart1_rx_buffer[256];  // 接收缓冲区
 uint16_t rx_index = 0;   // 缓冲区索引
 uint8_t rx_data;         // 单字节接收变量
 
+volatile uint32_t tinyf3_last_update_ms = 0U;
+volatile uint32_t tinyf6_last_update_ms = 0U;
+
 /* USART1 init function */
 
 void MX_USART1_UART_Init(void)
@@ -734,14 +737,15 @@ void TinyF_Parse_Frame(uint8_t *data, uint16_t len)
         conf_start++;
     }
     uint8_t conf_len = newline_pos - conf_start;
-    if (conf_len > 2) conf_len = 2;
+    if (conf_len > 3) conf_len = 3;
 
-    char conf_str[3] = {0};
+    char conf_str[4] = {0};
     memcpy(conf_str, &data[conf_start], conf_len);
     conf_str[conf_len] = '\0';
 
     tinyf3_distance = (uint16_t)atoi(dist_str);
     tinyf3_confidence = (uint8_t)atoi(conf_str);
+    tinyf3_last_update_ms = HAL_GetTick();
 }
 
 void TinyF6_Parse_Frame(uint8_t *data, uint16_t len)
@@ -785,14 +789,15 @@ void TinyF6_Parse_Frame(uint8_t *data, uint16_t len)
         conf_start++;
     }
     uint8_t conf_len = newline_pos - conf_start;
-    if (conf_len > 2) conf_len = 2;
+    if (conf_len > 3) conf_len = 3;
 
-    char conf_str[3] = {0};
+    char conf_str[4] = {0};
     memcpy(conf_str, &data[conf_start], conf_len);
     conf_str[conf_len] = '\0';
 
     tinyf6_distance = (uint16_t)atoi(dist_str);
     tinyf6_confidence = (uint8_t)atoi(conf_str);
+    tinyf6_last_update_ms = HAL_GetTick();
 }
 /* USER CODE END 1 */
 /* USER CODE END 1 */
