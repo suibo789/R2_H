@@ -424,17 +424,17 @@ void MotorControlTaskFunction(void *argument) {
             }
         }
 
-        // 气缸集中控制：
-        // 1) ch4 仅在 1<->3 边沿变化时更新“当前模式”的气缸记忆状态
-        // 模式与引脚映射：ch5=1->PF1, ch5=2->PF3, ch5=3->PF0
+        // PF执行器集中控制：
+        // PF0=上下楼梯气缸，PF1=夹取武器头气缸，PF3=抽气泵，PF2初始化但闲置
+        // ch4 仅在 1<->3 边沿变化时更新当前模式的输出状态
         {
-            /* Step 2: 气缸控制（ch4边沿触发，不同模式映射不同引脚） */
+            /* Step 2: PF执行器控制（ch4边沿触发，不同模式映射不同输出） */
             int16_t ch4_val = RC_Receive_ch(4);
             uint8_t ch4_edge = AutoControl_ChannelEdgeDetect_Update(4U, ch4_val);
 
 
             if (MODE == MODE_CUBE) {
-                // ch5=2 -> PF3
+                // 方块模式 -> 抽气泵(PF3)
                 if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
@@ -442,19 +442,19 @@ void MotorControlTaskFunction(void *argument) {
                 }
                 
             } else if (MODE == MODE_WEAPON) {
-                // ch5=3 -> PF0
-                if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
-                } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
-                }
-                
-            } else if (MODE == MODE_LIFT_CONTROL) {
-                // ch5=1 -> PF1
+                // 武器模式 -> 夹取武器头气缸(PF1)
                 if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
+                }
+                
+            } else if (MODE == MODE_LIFT_CONTROL) {
+                // 升降模式 -> 上下楼梯气缸(PF0)
+                if (ch4_edge == AUTO_EDGE_RISING) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
+                } else if (ch4_edge == AUTO_EDGE_FALLING) {
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
                 }
                 
             }
@@ -590,7 +590,7 @@ void MotorControlTaskFunction(void *argument) {
 
             /* 可调参数（平移 + 锁航向）：建议只调这里 */
             const int16_t yaw_lock_err_deadband_cdeg = 8;    // 航向误差死区(0.08°)
-            const float yaw_lock_vw_limit_idle = 3.00f;      // 低平移时航向修正上限(rad/s)
+            const float yaw_lock_vw_limit_idle = 3.50f;      // 低平移时航向修正上限(rad/s)
             const float yaw_lock_vw_limit_move = 2.45f;      // 高平移时航向修正上限(rad/s)
             const float yaw_lock_move_blend_start = 0.08f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
             const float yaw_lock_move_blend_full = 0.60f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
@@ -699,8 +699,8 @@ void MotorControlTaskFunction(void *argument) {
                 motor_target_speed[i] = (int16_t)(wheel_speed[i] / WHEEL_CIRCUMFERENCE * 360.0f);
                 motor_target_speed[i] *= MOTOR_DIR[i];
 
-                if(motor_target_speed[i] > 5000) motor_target_speed[i] = 5000;
-                else if(motor_target_speed[i] < -5000) motor_target_speed[i] = -5000;
+                if(motor_target_speed[i] > 6500) motor_target_speed[i] = 6500;
+                else if(motor_target_speed[i] < -6500) motor_target_speed[i] = -6500;
             }
         }
 

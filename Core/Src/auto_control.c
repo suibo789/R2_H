@@ -8,9 +8,9 @@
  * 自动控制参数（可按实机调整）
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
-#define AUTO_HEIGHT_END_MM          85U      /* 高度下阈值（mm） */
+#define AUTO_HEIGHT_END_MM          100U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
-#define AUTO_CYLINDER_SETTLE_MS     2000U     /* PF3 置位后等待立时间（ms） */
+#define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)置位后等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       450       /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U      /* 反向刹车脉冲时间(ms) */
 #define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
@@ -211,10 +211,10 @@ void AutoControl_ChannelEdgeDetect_Reset(uint8_t ch_id)
 
 /*
  * @brief 自动抬升动作：
- *        1) 将升降气缸置 1（PF3）
+ *        1) 将上下楼梯气缸(PF0)置 1
  *        2) 让 ID5 以负向半速运行
  *        3) 等待 tinyf6_distance 从起始阈值下降到结束阈值
- *        4) 将升降气缸置 0，并停止 ID5
+ *        4) 将上下楼梯气缸(PF0)置 0，并停止 ID5
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
 {
@@ -224,7 +224,7 @@ void AutoControl_RunLiftUntilHeightDrop(void)
         return;
     }
 
-    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
     motor3508_group.motors[4].target_speed = 0;
     s_lift_started_drop_detect = 0U;
     s_lift_state_tick = HAL_GetTick();
@@ -235,8 +235,8 @@ void AutoControl_RunLiftUntilHeightDrop(void)
  * @brief 自动下楼动作：
  *        1) 等待红外高度小于 75mm
  *        2) 麦轮底盘给 1/10 满值负值倒退（ID1~ID4）
- *        3) 检测到红外测距大于 250mm 后，打开气缸，ID5 半速正转
- *        4) 满足某个条件后，关闭气缸并停止小轮与底盘
+ *        3) 检测到红外测距大于 250mm 后，打开上下楼梯气缸(PF0)，ID5 半速正转
+ *        4) 满足某个条件后，关闭上下楼梯气缸(PF0)并停止小轮与底盘
  */
 void AutoControl_RunDownstairs(void)
 {
@@ -376,6 +376,7 @@ void AutoControl_AbortAll(void)
     s_sync_task.running = 0U;
     s_sync_task.damiao_enable = 0U;
 
+    HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
 
@@ -422,7 +423,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET); //测试用：暂时不复位 PF1，只保留 ID5 停转。
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET); // 上楼到位后关闭上下楼梯气缸。
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }
@@ -453,14 +454,14 @@ void AutoControl_Process(void)
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             if (tinyf6_distance > AUTO_HEIGHT_START_MM)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
                 s_down_state_tick = now;
                 s_down_state = AUTO_DOWN_WAIT_CYL_SETTLE;
             }
             break;
 
         case AUTO_DOWN_WAIT_CYL_SETTLE:
-            /* 与上楼共用同一气缸建立时间：PF3 拉高后先等待，再进入后续动作 */
+            /* 与上楼共用同一上下楼梯气缸(PF0)建立时间：拉高后先等待，再进入后续动作 */
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
@@ -475,7 +476,7 @@ void AutoControl_Process(void)
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
             {
-                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
                 motor3508_group.motors[4].target_speed = 0;
                 s_down_state_tick = now;
                 s_down_state = AUTO_DOWN_BRAKE_PULSE;
