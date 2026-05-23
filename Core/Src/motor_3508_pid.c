@@ -19,10 +19,22 @@ Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
  * @brief  PID参数初始化（速度环+角度环）
  */
 void Motor3508_PID_Init(void) {
-    // 通用速度环PID参数（ID1-ID4底盘优先保持）
+    // 通用速度环PID参数
     float speed_kp = 2.7f, speed_ki = 0.05f, speed_kd = 0.03f;
     // 通用角度环PID参数（默认值）
     float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
+
+    // 底盘电机(ID1-ID4)速度环专用参数，数组顺序对应ID1、ID2、ID3、ID4。
+    float chassis_speed_kp[4] = {9.0f, 9.0f, 9.0f, 12.0f};
+    float chassis_speed_ki[4] = {0.05f, 0.05f, 0.05f, 0.05f};
+    float chassis_speed_kd[4] = {0.03f, 0.03f, 0.03f, 0.03f};
+    float chassis_speed_max_iout[4] = {1000.0f, 1000.0f, 1000.0f, 1000.0f};
+    float chassis_speed_max_out[4] = {
+        MOTOR_CAN_CMD_MAX,
+        MOTOR_CAN_CMD_MAX,
+        MOTOR_CAN_CMD_MAX,
+        MOTOR_CAN_CMD_MAX
+    };
 
     // 位置环电机(ID6-ID12)
     // 这一组适度增强了抗负载能力：内环补一点积分，外环放宽速度给定上限。
@@ -46,6 +58,15 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.angle_pid[i].kd = angle_kd;
         motor3508_pid.angle_pid[i].max_out = 3000.0f;
         motor3508_pid.angle_pid[i].max_iout = 0.0f;
+    }
+
+    // ID1-ID4底盘速度环单独配置
+    for (int i = 0; i <= 3; i++) {
+        motor3508_pid.speed_pid[i].kp = chassis_speed_kp[i];
+        motor3508_pid.speed_pid[i].ki = chassis_speed_ki[i];
+        motor3508_pid.speed_pid[i].kd = chassis_speed_kd[i];
+        motor3508_pid.speed_pid[i].max_iout = chassis_speed_max_iout[i];
+        motor3508_pid.speed_pid[i].max_out = chassis_speed_max_out[i];
     }
 
     // ID6-ID12角度环专用参数（更柔和，减少回跳）
