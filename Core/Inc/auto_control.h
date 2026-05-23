@@ -7,7 +7,7 @@ extern "C" {
 
 #include "main.h"
 
-#define DAMIAO_ZERO_TARGET_ANGLE       2.97f
+#define DAMIAO_ZERO_TARGET_ANGLE       3.06f
 
 /*
  * 边沿检测输出定义：

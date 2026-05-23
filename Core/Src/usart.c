@@ -32,6 +32,8 @@ static uint16_t usart6_accum_len = 0U;
 static void USART3_RxEventHandler(uint16_t size);
 static void USART6_RxEventHandler(uint16_t size);
 
+static HAL_StatusTypeDef USART_RestartToIdleDma(UART_HandleTypeDef *huart);
+
 /* USER CODE END 0 */
 
 UART_HandleTypeDef huart1;
@@ -392,6 +394,68 @@ void HAL_UART_MspDeInit(UART_HandleTypeDef* uartHandle)
 }
 
 /* USER CODE BEGIN 1 */
+static HAL_StatusTypeDef USART_RestartToIdleDma(UART_HandleTypeDef *huart)
+{
+    HAL_StatusTypeDef status = HAL_ERROR;
+
+    if (huart == NULL) {
+        return HAL_ERROR;
+    }
+
+    (void)HAL_UART_DMAStop(huart);
+
+    __HAL_UART_CLEAR_OREFLAG(huart);
+    __HAL_UART_CLEAR_NEFLAG(huart);
+    __HAL_UART_CLEAR_FEFLAG(huart);
+    __HAL_UART_CLEAR_PEFLAG(huart);
+    __HAL_UART_CLEAR_IDLEFLAG(huart);
+
+    huart->ErrorCode = HAL_UART_ERROR_NONE;
+    huart->RxState = HAL_UART_STATE_READY;
+
+    if (huart->Instance == USART2) {
+        current_buf_idx = 0U;
+        status = HAL_UARTEx_ReceiveToIdle_DMA(&huart2,
+                                              elrs_rx_buffer[current_buf_idx],
+                                              ELRS_FRAME_LENGTH);
+        if (status == HAL_OK) {
+            __HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
+        }
+    } else if (huart->Instance == USART3) {
+        usart3_current_buffer = 0U;
+        usart3_accum_len = 0U;
+        usart3_total_rx_len = 0U;
+        usart3_rx_flag = 0U;
+        memset(usart3_rx_buffer, 0, USART3_FRAME_LENGTH);
+        memset(usart3_rx_buffer2, 0, USART3_FRAME_LENGTH);
+        memset(usart3_accum_buf, 0, sizeof(usart3_accum_buf));
+
+        status = HAL_UARTEx_ReceiveToIdle_DMA(&huart3,
+                                              usart3_rx_buffer,
+                                              USART3_FRAME_LENGTH);
+        if (status == HAL_OK) {
+            __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
+        }
+    } else if (huart->Instance == USART6) {
+        usart6_current_buffer = 0U;
+        usart6_accum_len = 0U;
+        usart6_total_rx_len = 0U;
+        usart6_rx_flag = 0U;
+        memset(usart6_rx_buffer, 0, USART3_FRAME_LENGTH);
+        memset(usart6_rx_buffer2, 0, USART3_FRAME_LENGTH);
+        memset(usart6_accum_buf, 0, sizeof(usart6_accum_buf));
+
+        status = HAL_UARTEx_ReceiveToIdle_DMA(&huart6,
+                                              usart6_rx_buffer,
+                                              USART3_FRAME_LENGTH);
+        if (status == HAL_OK) {
+            __HAL_DMA_DISABLE_IT(&hdma_usart6_rx, DMA_IT_HT);
+        }
+    }
+
+    return status;
+}
+
 int fputc(int ch ,FILE *f)
 {
     HAL_UART_Transmit(&huart1,(uint8_t *)&ch,1,0xFFFF);
@@ -454,7 +518,6 @@ void USART3_Start_DMA_Receive(void)
     memset(usart3_accum_buf, 0, sizeof(usart3_accum_buf));
 
     if (HAL_UARTEx_ReceiveToIdle_DMA(&huart3, usart3_rx_buffer, USART3_FRAME_LENGTH) != HAL_OK) {
-        printf("[USART3 DMA] ERROR: HAL_UARTEx_ReceiveToIdle_DMA failed!\r\n");
         return;
     }
     __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);
@@ -473,7 +536,6 @@ void USART6_Start_DMA_Receive(void)
     memset(usart6_accum_buf, 0, sizeof(usart6_accum_buf));
 
     if (HAL_UARTEx_ReceiveToIdle_DMA(&huart6, usart6_rx_buffer, USART3_FRAME_LENGTH) != HAL_OK) {
-        printf("[USART6 DMA] ERROR: HAL_UARTEx_ReceiveToIdle_DMA failed!\r\n");
         return;
     }
     __HAL_DMA_DISABLE_IT(&hdma_usart6_rx, DMA_IT_HT);
@@ -604,21 +666,11 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
  */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
-    if (huart->Instance == USART2) {
-        (void)HAL_UART_DMAStop(huart);
-
-        __HAL_UART_CLEAR_OREFLAG(huart);
-        __HAL_UART_CLEAR_NEFLAG(huart);
-        __HAL_UART_CLEAR_FEFLAG(huart);
-        __HAL_UART_CLEAR_PEFLAG(huart);
-
-        huart->ErrorCode = HAL_UART_ERROR_NONE;
-        huart->RxState = HAL_UART_STATE_READY;
-
-        current_buf_idx = 0U;
-        if (HAL_UARTEx_ReceiveToIdle_DMA(&huart2, elrs_rx_buffer[current_buf_idx], ELRS_FRAME_LENGTH) == HAL_OK) {
-            __HAL_DMA_DISABLE_IT(&hdma_usart2_rx, DMA_IT_HT);
-        }
+    /* USART2/3/6 use ReceiveToIdle DMA; restart after HAL stops reception. */
+    if ((huart->Instance == USART2) ||
+        (huart->Instance == USART3) ||
+        (huart->Instance == USART6)) {
+        (void)USART_RestartToIdleDma(huart);
     }
 }
 
@@ -636,11 +688,9 @@ void USART3_ReInit_BaudRate(uint32_t baudrate)
 
     if (HAL_UART_Init(&huart3) != HAL_OK)
     {
-        printf("USART3 重新初始化失败！\r\n");
     }
     else
     {
-        printf("USART3 波特率已改为: %u\r\n", baudrate);
         // 重新启动DMA
         USART3_Start_DMA_Receive();
     }
@@ -649,44 +699,24 @@ void USART3_ReInit_BaudRate(uint32_t baudrate)
 // 测试：手动读取 USART3 寄存器状态
 void USART3_Test_Rx_Pin(void)
 {
-    printf("=== USART3 接收引脚测试 ===\r\n");
-
     // 检查 DMA 计数器
     uint32_t dma_cnt = __HAL_DMA_GET_COUNTER(&hdma_usart3_rx);
-    printf("DMA 计数器: %u (期望: 32)\r\n", dma_cnt);
+    (void)dma_cnt;
 
     // 检查 USART3 状态
     if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_IDLE) != RESET)
     {
-        printf("✓ IDLE 标志已置位\r\n");
         __HAL_UART_CLEAR_IDLEFLAG(&huart3);
     }
-    else
-    {
-        printf("✗ IDLE 标志未置位\r\n");
-    }
 
-    if (__HAL_UART_GET_FLAG(&huart3, UART_FLAG_RXNE) != RESET)
-    {
-        printf("✓ RXNE 标志已置位（有数据在接收缓冲区）\r\n");
-    }
-    else
-    {
-        printf("✗ RXNE 标志未置位\r\n");
-    }
+    (void)__HAL_UART_GET_FLAG(&huart3, UART_FLAG_RXNE);
 
     // 手动读取一次（测试是否有数据）
     uint8_t test_byte;
     if (HAL_UART_Receive(&huart3, &test_byte, 1, 10) == HAL_OK)
     {
-        printf("手动读取到字节: 0x%02X (%c)\r\n", test_byte, test_byte);
+        (void)test_byte;
     }
-    else
-    {
-        printf("手动读取超时（10ms内无数据）\r\n");
-    }
-
-    printf("========================\r\n");
 }
 
 // TinyF laser rangefinder data parse function (for DMA batch receive)

@@ -8,7 +8,7 @@
  * 自动控制参数（可按实机调整）
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
-#define AUTO_HEIGHT_END_MM          100U      /* 高度下阈值（mm） */
+#define AUTO_HEIGHT_END_MM          150U      /* 高度下阈值（mm） */
 #define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
 #define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)置位后等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       450       /* 下楼停止前的短时反向刹车速度 */

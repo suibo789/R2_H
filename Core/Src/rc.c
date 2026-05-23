@@ -38,7 +38,7 @@
 
 /* 摇杆死区与超时配置 */
 #define RC_STICK_DEADBAND 20
-#define RC_NET_TIMEOUT_MS 240U
+#define RC_NET_TIMEOUT_MS 500U
 #define RC_TIMEOUT_MS 300U
 #define RC_NET_RECOVER_FRAMES 3U
 

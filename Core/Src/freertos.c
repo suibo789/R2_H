@@ -65,7 +65,7 @@
 #define CONTROL_TASK_PERIOD_MS     10U
 #define COMM_TASK_PERIOD_MS        10U
 #define MONITOR_TASK_PERIOD_MS     100U
-#define NET_CTRL_TIMEOUT_MS        150U
+#define NET_CTRL_TIMEOUT_MS        500U
 #define IR_SENSOR_OFFLINE_TIMEOUT_MS 500U
 
 /* DM-IMU CAN 配置（按实物ID/接线修改） */
@@ -437,8 +437,10 @@ void MotorControlTaskFunction(void *argument) {
                 // 方块模式 -> 抽气泵(PF3)
                 if (ch4_edge == AUTO_EDGE_RISING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_SET);
                 } else if (ch4_edge == AUTO_EDGE_FALLING) {
                     HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_RESET);
+                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_RESET);
                 }
                 
             } else if (MODE == MODE_WEAPON) {
@@ -894,6 +896,7 @@ void SystemMonitorTaskFunction(void *argument)
             } else {
                 printf("ir u3:OFF u6:OFF\r\n");
             }
+
         }
         //   {
         //       int32_t myact_angle_cdeg = 0;
