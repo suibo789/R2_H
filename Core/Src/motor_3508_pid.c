@@ -20,7 +20,7 @@ Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
  */
 void Motor3508_PID_Init(void) {
     // 通用速度环PID参数（ID1-ID4底盘优先保持）
-    float speed_kp = 2.6f, speed_ki = 0.02f, speed_kd = 0.05f;
+    float speed_kp = 2.7f, speed_ki = 0.05f, speed_kd = 0.03f;
     // 通用角度环PID参数（默认值）
     float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
 
