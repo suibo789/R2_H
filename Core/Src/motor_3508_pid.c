@@ -4,7 +4,7 @@
 #include "stm32f4xx_hal_can.h"
 // 全局变量定义
 Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
-#define ID6_ANGLE_SPEED_LIMIT 2150.0f   //升降电机的位置环速度限幅
+#define ID6_ANGLE_SPEED_LIMIT 5150.0f   //升降电机的位置环速度限幅
 /**
  * @brief  限幅函数（宏定义）
  */
@@ -25,9 +25,9 @@ void Motor3508_PID_Init(void) {
     float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
 
     // 底盘电机(ID1-ID4)速度环专用参数，数组顺序对应ID1、ID2、ID3、ID4。
-    float chassis_speed_kp[4] = {9.0f, 9.0f, 9.0f, 12.0f};
+    float chassis_speed_kp[4] = {12.0f, 11.0f, 12.0f, 14.0f};
     float chassis_speed_ki[4] = {0.05f, 0.05f, 0.05f, 0.05f};
-    float chassis_speed_kd[4] = {0.03f, 0.03f, 0.03f, 0.03f};
+    float chassis_speed_kd[4] = {0.02f, 0.02f, 0.02f, 0.02f};
     float chassis_speed_max_iout[4] = {1000.0f, 1000.0f, 1000.0f, 1000.0f};
     float chassis_speed_max_out[4] = {
         MOTOR_CAN_CMD_MAX,

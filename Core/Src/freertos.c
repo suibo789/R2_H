@@ -363,6 +363,7 @@ void MotorControlTaskFunction(void *argument) {
   // 4. 遥控器通道映射（根据实际遥控器定义）
   #define CH_VX 2   // 前后速度通道（ch[2]）
   #define CH_VY 0   // 左右平移通道（ch[0]）
+  #define CH_VW 3   // 遥控器旋转通道（ch[3]）
 
     TickType_t xLastWakeTime;
     TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
@@ -372,6 +373,7 @@ void MotorControlTaskFunction(void *argument) {
     uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
     uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
     uint8_t ch7_sync_trigger_latched = 0U;      /* ch7=3 触发一次（按 ch6 子模式分流） */
+    uint8_t chassis_hold_ref_inited = 0U;       /* ch5=1,ch6=2 时锁定底盘四轮当前位置 */
     RC_InputSource_t last_input_source = RC_INPUT_SOURCE_SAFE;
 
 
@@ -386,6 +388,7 @@ void MotorControlTaskFunction(void *argument) {
         /* Step 1: 模式选择（ch5） */
         // 模式切换集中到控制任务中处理
         RC_InputSource_t input_source = RC_GetInputSource();
+        uint8_t chassis_hold_enable = 0U;
 
         if (input_source != last_input_source)
         {
@@ -393,6 +396,7 @@ void MotorControlTaskFunction(void *argument) {
             AutoControl_ChannelEdgeDetect_Reset(7U);
             ch6_downstairs_trigger_latched = 0U;
             ch7_sync_trigger_latched = 0U;
+            chassis_hold_ref_inited = 0U;
 
             if (input_source == RC_INPUT_SOURCE_SAFE)
             {
@@ -472,6 +476,7 @@ void MotorControlTaskFunction(void *argument) {
             int16_t ch7_val = RC_Receive_ch(7);  // 读取 ch7，用它触发“自动上楼”。
             int16_t ch6_val = RC_Receive_ch(6);  // 读取 ch6，用它触发“自动下楼”。
             uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val); // 只在 1->3 的边沿那一刻触发一次上楼流程。
+            chassis_hold_enable = (ch6_val == 2) ? 1U : 0U;
             
             if (ch7_edge == AUTO_EDGE_RISING) {  // ch7 从 1 跳到 3，认定为“开始自动上楼”。
                 AutoControl_RunLiftUntilHeightDrop(); // 这里只启动上楼状态机，不在这里阻塞执行整套动作。
@@ -669,6 +674,11 @@ void MotorControlTaskFunction(void *argument) {
             } else if (vw < -vw_limit) {
                 vw = -vw_limit;
             }
+
+            if (input_source == RC_INPUT_SOURCE_RC) {
+                float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // 遥控器旋转比例（-1~1）
+                vw = rc_vw * MAX_LINEAR_SPEED / WHEEL_ROT_RADIUS;   // 与前进共用同一轮速映射
+            }
         }
 
         AutoControl_Process();
@@ -707,10 +717,49 @@ void MotorControlTaskFunction(void *argument) {
         }
 
         // ID 1-4
-        motor3508_group.motors[0].target_speed = motor_target_speed[0];  // ID1
-        motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
-        motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
-        motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
+        if (chassis_hold_enable != 0U) {
+            if (chassis_hold_ref_inited == 0U) {
+                for (int i = 0; i < 4; i++) {
+                    PID_HandleTypeDef *angle_pid = &motor3508_pid.angle_pid[i];
+                    PID_HandleTypeDef *speed_pid = &motor3508_pid.speed_pid[i];
+                    motor3508_group.motors[i].target_angle =
+                        (int32_t)(motor3508_group.motors[i].total_ecd * 360.0f / ENCODER_MAX);
+                    angle_pid->i_out = 0.0f;
+                    angle_pid->error[0] = 0.0f;
+                    angle_pid->error[1] = 0.0f;
+                    angle_pid->error[2] = 0.0f;
+                    speed_pid->i_out = 0.0f;
+                    speed_pid->error[0] = 0.0f;
+                    speed_pid->error[1] = 0.0f;
+                    speed_pid->error[2] = 0.0f;
+                }
+                chassis_hold_ref_inited = 1U;
+            }
+
+            for (int i = 0; i < 4; i++) {
+                Motor3508_HandleTypeDef *motor = &motor3508_group.motors[i];
+                PID_HandleTypeDef *angle_pid = &motor3508_pid.angle_pid[i];
+                PID_HandleTypeDef *speed_pid = &motor3508_pid.speed_pid[i];
+                int32_t feedback_angle = (int32_t)(motor->total_ecd * 360.0f / ENCODER_MAX);
+                float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, feedback_angle);
+
+                if (fabsf(angle_pid->error[0]) < 4.0f) {
+                    motor->target_speed = 0;
+                    speed_pid->i_out = 0.0f;
+                    speed_pid->error[0] = 0.0f;
+                    speed_pid->error[1] = 0.0f;
+                    speed_pid->error[2] = 0.0f;
+                } else {
+                    motor->target_speed = (int16_t)speed_target;
+                }
+            }
+        } else {
+            chassis_hold_ref_inited = 0U;
+            motor3508_group.motors[0].target_speed = motor_target_speed[0];  // ID1
+            motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
+            motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
+            motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
+        }
 
          // ch[1]仅在升降模式控制ID5，自动上/下楼运行时不覆盖自动速度
         if (AutoControl_IsMotionRunning() != 0U) {

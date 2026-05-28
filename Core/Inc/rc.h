@@ -5,11 +5,12 @@
 
 #define ELRS_FRAME_LENGTH 32
 
+/* 当前控制输入源：由 rc.c 仲裁后供上层任务判断 */
 typedef enum
 {
-    RC_INPUT_SOURCE_SAFE = 0U,
-    RC_INPUT_SOURCE_NET  = 1U,
-    RC_INPUT_SOURCE_RC   = 2U
+    RC_INPUT_SOURCE_SAFE = 0U,  // 安全模式：NET/RC 都不可用，通道使用安全默认值
+    RC_INPUT_SOURCE_NET  = 1U,  // 网口模式：使用 W5500 上位机下发的通道
+    RC_INPUT_SOURCE_RC   = 2U   // 遥控器模式：使用 ELRS/CRSF 遥控器通道
 } RC_InputSource_t;
 
 // Global variables

@@ -19,42 +19,42 @@
     
 #define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 8900     /* 夹取高处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   41U      /* 夹取高处方块：脉塔速度 */
+#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   110U      /* 夹取高处方块：脉塔速度 */
 #define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
 #define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取高处方块：达妙目标位置 */
 #define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
 
 #define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 8900     /* 夹取低处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_LOW_MYACT_MAX_SPEED   65U      /* 夹取低处方块：脉塔速度 */
+#define AUTO_CUBE_LOW_MYACT_MAX_SPEED   110U      /* 夹取低处方块：脉塔速度 */
 #define AUTO_CUBE_LOW_DAMIAO_CAN_ID     0x01U    /* 夹取低处方块：达妙 CAN ID */
 #define AUTO_CUBE_LOW_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取低处方块：达妙目标位置 */
 #define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  2.5f     /* 夹取低处方块：达妙速度 */
 
 #define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6 目标(total_ecd) */
 #define AUTO_CUBE_PUT_MYACT_TARGET_CDEG 0     /* 放置方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_PUT_MYACT_MAX_SPEED   65U      /* 放置方块：脉塔速度 */
+#define AUTO_CUBE_PUT_MYACT_MAX_SPEED   110U      /* 放置方块：脉塔速度 */
 #define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
 #define AUTO_CUBE_PUT_DAMIAO_TARGET_POS (DAMIAO_ZERO_TARGET_ANGLE + 3.14f) /* 放置方块：达妙目标位置 */
 #define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  2.5f     /* 放置方块：达妙速度 */
 
 #define AUTO_CUBE_TRAN_ID6_TARGET_ECD   (234000) /* 过渡姿态：ID6 目标(total_ecd) */
 #define AUTO_CUBE_TRAN_MYACT_TARGET_CDEG 0     /* 过渡姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   80U      /* 过渡姿态：脉塔速度 */
+#define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   110U      /* 过渡姿态：脉塔速度 */
 #define AUTO_CUBE_TRAN_DAMIAO_CAN_ID     0x01U    /* 过渡姿态：达妙 CAN ID */
 #define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 过渡姿态：达妙目标位置 */
 #define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.25f     /* 过渡姿态：达妙速度 */
 
 #define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6 目标(total_ecd) */
 #define AUTO_CUBE_ZERO_MYACT_TARGET_CDEG 0     /* 初始姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_ZERO_MYACT_MAX_SPEED   60U      /* 初始姿态：脉塔速度 */
+#define AUTO_CUBE_ZERO_MYACT_MAX_SPEED   110U      /* 初始姿态：脉塔速度 */
 #define AUTO_CUBE_ZERO_DAMIAO_CAN_ID     0x01U    /* 初始姿态：达妙 CAN ID */
 #define AUTO_CUBE_ZERO_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 初始姿态：达妙目标位置 */
 #define AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED  3.6f     /* 初始姿态：达妙速度 */
 
 #define AUTO_CUBE_PUTMID_ID6_TARGET_ECD   (355000) /* 放中间方块姿态：ID6 目标(total_ecd) */
 #define AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG 0     /* 放中间方块姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_PUTMID_MYACT_MAX_SPEED   60U      /* 放中间方块姿态：脉塔速度 */
+#define AUTO_CUBE_PUTMID_MYACT_MAX_SPEED   110U      /* 放中间方块姿态：脉塔速度 */
 #define AUTO_CUBE_PUTMID_DAMIAO_CAN_ID     0x01U    /* 放中间方块姿态：达妙 CAN ID */
 #define AUTO_CUBE_PUTMID_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 放中间方块姿态：达妙目标位置 */
 #define AUTO_CUBE_PUTMID_DAMIAO_MAX_SPEED  3.6f     /* 放中间方块姿态：达妙速度 */
