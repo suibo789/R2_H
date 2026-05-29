@@ -606,9 +606,8 @@ void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, fl
 
 void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id)
 {
-    uint8_t tx_data[8] = {0};
-
-    tx_data[0] = 0x64U;
+    /* 达妙系统命令：当前位置设为零点，D0~D6=FF，D7=FE */
+    uint8_t tx_data[8] = {0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFEU};
     CAN2_Send_DAMIAO_Frame(can_id, tx_data);
 }
 

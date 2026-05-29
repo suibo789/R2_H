@@ -271,12 +271,13 @@ void MX_FREERTOS_Init(void) {
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
-  /* 创建一次性上电初始化任务：延迟后触发 ID6吸盘升降电机/脉塔/达妙零点保持。 */
+  /* 临时关闭上电自动零点保持任务，方便手动设置脉塔/达妙零点。 */
+//   DMid6MyActInitTaskHandle = NULL;
   DMid6MyActInitTaskHandle = osThreadNew(DMid6MyActInitTaskFunction, NULL, &DMid6MyActInitTask_attributes);
 
-  /* Disable zeroing task: do not create MyActDamiaoZeroTask thread. */
-  MyActDamiaoZeroTaskHandle = NULL;
-  // MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
+  /* 使能手动零点设置任务：ch8 上升到 3 时写入脉塔/达妙当前位置零点。 */
+//   MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
+    MyActDamiaoZeroTaskHandle = NULL;
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -930,7 +931,7 @@ void PressureSensorTaskFunction(void *argument)
  * 脉塔+达妙零点设置任务：
  * 1) 监视 ch8
  * 2) 当 ch8 从非 3 切换到 3 时，触发一次“当前位置写零点”
- * 3) 顺序执行 MyAct Stop -> MyAct SetZero -> Damiao SetZero -> MyAct Reset -> A4(0)
+ * 3) 顺序执行 MyAct Stop -> MyAct SetZero -> Damiao Enable -> Damiao SetZero -> MyAct Reset -> A4(0)
  */
 void MyActDamiaoZeroTaskFunction(void *argument)
 {
@@ -954,6 +955,9 @@ void MyActDamiaoZeroTaskFunction(void *argument)
 
             CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
             osDelay(50);
+
+            CAN2_Send_DAMIAO_EnableCmd(DAMIAO_MOTOR_CAN_ID);
+            osDelay(20);
 
             CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO_MOTOR_CAN_ID);
             osDelay(20);
