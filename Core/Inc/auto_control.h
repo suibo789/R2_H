@@ -44,8 +44,8 @@ void AutoControl_Process(void);
 uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd);
 uint8_t AutoControl_IsMotionRunning(void);
 
-/* 新任务：同步将 ID6、脉塔与达妙电机移动到指定目标
- * id6_target_ecd: 3508 ID6 的目标总 ECD
+/* 新任务：同步将 ID6吸盘升降电机、脉塔与达妙电机移动到指定目标
+ * id6_target_ecd: 3508 ID6吸盘升降电机的目标总 ECD
  * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
  * myact_max_speed: 脉塔最大速度限制（设备单位）
  * damiao_enable: 达妙控制使能（0=不控制，1=控制）

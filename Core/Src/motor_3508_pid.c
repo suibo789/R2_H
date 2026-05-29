@@ -4,7 +4,7 @@
 #include "stm32f4xx_hal_can.h"
 // 全局变量定义
 Motor3508_PIDGroupTypeDef motor3508_pid;  // 初始化PID参数集合
-#define ID6_ANGLE_SPEED_LIMIT 5150.0f   //升降电机的位置环速度限幅
+#define ID6_ANGLE_SPEED_LIMIT 2150.0f   // ID6吸盘升降电机的位置环速度限幅
 /**
  * @brief  限幅函数（宏定义）
  */
@@ -36,7 +36,7 @@ void Motor3508_PID_Init(void) {
         MOTOR_CAN_CMD_MAX
     };
 
-    // 位置环电机(ID6-ID12)
+    // 位置环电机(ID6吸盘升降电机、ID7武器头夹爪抬升电机及 ID8-ID12)
     // 这一组适度增强了抗负载能力：内环补一点积分，外环放宽速度给定上限。
     float pos_speed_kp = 2.0f, pos_speed_ki = 0.015f, pos_speed_kd = 0.0f;
     float pos_angle_kp = 3.2f, pos_angle_ki = 0.0f, pos_angle_kd = 0.03f;
@@ -69,7 +69,7 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.speed_pid[i].max_out = chassis_speed_max_out[i];
     }
 
-    // ID6-ID12角度环专用参数（更柔和，减少回跳）
+    // ID6吸盘升降电机、ID7武器头夹爪抬升电机及 ID8-ID12 角度环专用参数（更柔和，减少回跳）
     for (int i = 5; i <= 11; i++) {
         motor3508_pid.speed_pid[i].kp = pos_speed_kp;
         motor3508_pid.speed_pid[i].ki = pos_speed_ki;
@@ -82,7 +82,7 @@ void Motor3508_PID_Init(void) {
         motor3508_pid.angle_pid[i].max_out = 2200.0f;
     }
 
-    // ID6单独增强：优先保证“带得动”。
+    // ID6吸盘升降电机单独增强：优先保证“带得动”。
     motor3508_pid.speed_pid[5].kp = 6.0f;
     motor3508_pid.speed_pid[5].ki = 0.08f;
     motor3508_pid.speed_pid[5].kd = 0.0f;
@@ -95,7 +95,7 @@ void Motor3508_PID_Init(void) {
     motor3508_pid.angle_pid[5].max_out = 6000.0f;
     motor3508_pid.angle_pid[5].max_iout = 0.0f;
 
-    motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5固定为速度环
+    motor3508_pid.angle_pid[4].kp = 0.0f;  // ID5小轮电机固定为速度环
 }
 
 /**
@@ -214,7 +214,7 @@ void Motor3508_SpeedControl(void) {
  */
 void Motor3508_AngleControl(void) {
     for (int i = 0; i < MOTOR_LOGIC_COUNT; i++) {
-    // 仅ID6-ID12使用角度环控制
+    // 仅 ID6吸盘升降电机、ID7武器头夹爪抬升电机及 ID8-ID12 使用角度环控制
     if (i != 5 && i != 6 && i != 7 && i != 8 && i != 9 && i != 10 && i != 11) {
         continue;
     }

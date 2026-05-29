@@ -48,72 +48,74 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
+typedef enum {
+    MODE_LIFT_CONTROL = 1,  // 升降模式
+    MODE_CUBE = 2,          // 夹取方块模式
+    MODE_WEAPON = 3         // 夹取武器模式
+} SystemMode;
+
+typedef struct {
+    uint8_t cube_lift_ref_inited;           // ID6吸盘升降电机方块模式参考角是否已锁定
+    uint8_t weapon_ref_inited;              // ID7武器头夹爪抬升电机参考角是否已锁定
+    uint8_t ch6_downstairs_trigger_latched; // ch6=3 时自动下楼只触发一次
+    uint8_t ch7_sync_trigger_latched;       // ch7=3 时姿态同步只触发一次
+    uint8_t chassis_hold_ref_inited;        // ch5=1,ch6=2 时底盘锁角参考是否已锁定
+    RC_InputSource_t last_input_source;     // 上一周期输入源
+} MotorControlState;
+
+typedef struct {
+    float vx;  // 底盘前后速度(m/s)
+    float vy;  // 底盘左右平移速度(m/s)
+    float vw;  // 底盘旋转角速度(rad/s)
+} ChassisVelocityCmd;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define MOTOR6_CUBE_ANGLE_STEP    6         // 每周期角度增量
-#define MOTOR7_WEAPON_ANGLE_STEP   50       // ID7武器模式每周期角度增量
+#define MOTOR6_CUBE_ANGLE_STEP         6         // 方块模式下 ID6吸盘升降电机每周期目标角增量(停用)
+#define MOTOR7_WEAPON_ANGLE_STEP       50        // 武器模式下 ID7武器头夹爪抬升电机每周期目标角增量(停用)
+#define MYACTUATOR_WEAPON_ANGLE_STEP   40        // 脉塔 A4 每 10ms 目标角增量(0.01度)
+#define MYACTUATOR_WEAPON_MAX_SPEED    60        // 脉塔 A4 绝对位置指令最大速度(dps)
+#define DAMIAO_MOTOR_CAN_ID            0x01U     // 达妙电机 CAN 标准帧 ID
+#define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
+#define DMID6_MYACT_INIT_DELAY_MS      500U      // 上电后延迟触发 ID6吸盘升降电机/脉塔/达妙零点保持(ms)
+#define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
+#define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
+#define MONITOR_TASK_PERIOD_MS         20U       // 监控打印任务周期(ms)
+#define NET_CTRL_TIMEOUT_MS            500U      // 上位机网络控制超时阈值(ms)
+#define IR_SENSOR_OFFLINE_TIMEOUT_MS   500U      // 红外传感器离线判断阈值(ms)
+#define DMIMU_CAN_ID                   0x01U     // 发送给 IMU 的命令目标 ID
+#define DMIMU_MST_ID                   0x11U     // IMU 返回给主控的回包 ID
+#define DMIMU_CAN_HANDLE               (&hcan2)  // IMU 使用的 CAN 口句柄
+#define ID7_TARGET_ECD_Y               6000      // ID7武器头夹爪抬升电机对接位 total_ecd 标定值
+#define ID7_TARGET_ECD_X               0         // ID7武器头夹爪抬升电机初始位 total_ecd 标定值
 
-#define MYACTUATOR_WEAPON_ANGLE_STEP   40      // 方块角度夹取模式每10ms周期角度增量(巧合也是每秒转动的角度)
-#define MYACTUATOR_WEAPON_MAX_SPEED    60 // A4指令最大速度(dps)
+#define WHEEL_RADIUS                   0.076f    // 底盘轮子半径(m)
+#define WHEEL_ROT_RADIUS               0.347f    // 底盘旋转半径(m)
+#define WHEEL_CIRCUMFERENCE            (2.0f * 3.14159f * WHEEL_RADIUS) // 轮子周长(m)
+#define MAX_LINEAR_SPEED               3.0f      // 最大线速度(m/s)
+#define MAX_ANGULAR_SPEED              2.0f      // 最大旋转角速度(rad/s，保留调试用)
+#define RC_MID                         992       // 遥控器通道中点值
+#define RC_STICK_FULL_SCALE            600.0f    // 摇杆满量程映射基准
+#define CH_VX                          2U        // 前后速度通道
+#define CH_VY                          0U        // 左右平移通道
+#define CH_VW                          3U        // 遥控器旋转通道
+#define CHASSIS_MOTOR_COUNT            4U        // 底盘电机数量(ID1-ID4)
+#define CHASSIS_SPEED_LIMIT_DPS        6500      // 底盘电机目标速度限幅(dps)
+#define ID5_SPEED_LIMIT_DPS            5000      // ID5小轮电机速度限幅(dps)
 
-#define DAMIAO_MOTOR_CAN_ID            0x01U
-#define DAMIAO_ZERO_MAX_SPEED          5.0f        // rad/s
-#define DMID6_MYACT_INIT_DELAY_MS      800U        // 上电后等待通信稳定，再做三电机零点保持初始化
-
-#define CONTROL_TASK_PERIOD_MS     10U
-#define COMM_TASK_PERIOD_MS        10U
-#define MONITOR_TASK_PERIOD_MS     20U
-#define NET_CTRL_TIMEOUT_MS        500U
-#define IR_SENSOR_OFFLINE_TIMEOUT_MS 500U
-
-/* DM-IMU CAN 配置（按实物ID/接线修改） */
-#define DMIMU_CAN_ID               0x01U
-#define DMIMU_MST_ID               0x11U
-#define DMIMU_CAN_HANDLE           (&hcan2)
-
-//夹取武器电机的位置环控制角度
-// 填入手动测出来的两个目标位置的 total_ecd 值
-#define ID7_TARGET_ECD_Y     6000     // 对接时的 total_ecd
-#define ID7_TARGET_ECD_X     0          // 初始时的 total_ecd
-
-
-/*
- * 宏逐条说明：
- * MOTOR6_CUBE_ANGLE_STEP：
- *   方块模式下，ID6 每个控制周期的目标角增量（用于角度环累加）。
- * MOTOR7_WEAPON_ANGLE_STEP：
- *   武器模式下，ID7 每个控制周期的目标角增量。
- * MYACTUATOR_WEAPON_ANGLE_STEP：
- *   脉塔电机 A4 位置模式下，每周期目标角增量（单位：0.01度）。
- * MYACTUATOR_WEAPON_MAX_SPEED：
- *   脉塔 A4 绝对位置指令的最大速度限制（单位：dps）。
- * DAMIAO_MOTOR_CAN_ID：
- *   达妙电机的 CAN 标准帧 ID。
- * DAMIAO_ZERO_TARGET_ANGLE：
- *   达妙基准目标角，自动姿态以此为零点设置参考。
- * DAMIAO_ZERO_MAX_SPEED：
- *   达妙回零时使用的最大速度限制（单位：dps）。
- * CONTROL_TASK_PERIOD_MS：
- *   电机控制主任务周期（单位：ms）。
- * COMM_TASK_PERIOD_MS：
- *   通信任务周期（单位：ms）。
- * MONITOR_TASK_PERIOD_MS：
- *   系统监控/打印任务周期（单位：ms）。
- * NET_CTRL_TIMEOUT_MS：
- *   上位机网络控制超时保护阈值（单位：ms）。
- * DMIMU_CAN_ID：
- *   发送给 IMU 的命令目标 ID。
- * DMIMU_MST_ID：
- *   IMU 返回给主控的回包 ID。
- * DMIMU_CAN_HANDLE：
- *   IMU 使用的 CAN 口句柄（当前绑定 hcan2）。
- * ID7_TARGET_ECD_Y：
- *   武器模式下 ID7 的对接位（标定值）。
- * ID7_TARGET_ECD_X：
- *   武器模式下 ID7 的初始位（标定值）。
- */
+#define YAW_LOCK_ERR_DEADBAND_CDEG     8         // 航向误差死区(0.08度)
+#define YAW_LOCK_VW_LIMIT_IDLE         3.50f     // 低平移时航向修正上限(rad/s)
+#define YAW_LOCK_VW_LIMIT_MOVE         2.45f     // 高平移时航向修正上限(rad/s)
+#define YAW_LOCK_MOVE_BLEND_START      0.08f     // 平移幅值起始混合点
+#define YAW_LOCK_MOVE_BLEND_FULL       0.60f     // 平移幅值完全混合点
+#define YAW_LOCK_PID_DT_S              0.01f     // 航向 PID 离散周期(s)
+#define YAW_LOCK_MIN_OUTPUT_ERR_CDEG   100       // 小角度补偿窗口上限(1度)
+#define YAW_LOCK_MID_OUTPUT_ERR_CDEG   500       // 中小角度补偿窗口上限(5度)
+#define YAW_LOCK_VW_MIN                0.08f     // 小角度最小修正角速度(rad/s)
+#define YAW_LOCK_VW_NEAR_LIMIT         0.16f     // 小角度区最大修正角速度(rad/s)
+#define YAW_LOCK_VW_MID_MIN            0.22f     // 1~5度区间最小修正角速度(rad/s)
+#define YAW_LOCK_VW_MID_LIMIT          0.32f     // 1~5度区间最大修正角速度(rad/s)
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -129,8 +131,8 @@ extern uint8_t usart2_rx_buf[16];
 extern volatile uint8_t usart2_rx_dma_flag;
 extern int16_t target_angle;
 extern UART_HandleTypeDef huart1;
-volatile int32_t target_angleID6 = 0;
-volatile int32_t target_angleID7 = 0;
+volatile int32_t target_angleID6 = 0;  // ID6吸盘升降电机目标角
+volatile int32_t target_angleID7 = 0;  // ID7武器头夹爪抬升电机目标角
 volatile uint32_t target_angleID8 = 0;
 volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
@@ -143,12 +145,8 @@ volatile int16_t g_host_target_yaw_cdeg = 0;
 /* 存储气压和温度的全局变量（方便其他任务调用） */
 volatile int32_t g_current_pressure = 0;
 volatile int16_t g_current_temperature = 0;
-typedef enum {
-    MODE_WEAPON = 3,  // 夹取武器模式
-    MODE_LIFT_CONTROL = 1,   // 升降模式
-	MODE_CUBE =2			//夹取方块模式
-} SystemMode;
 SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
+static const int8_t CHASSIS_MOTOR_DIR[CHASSIS_MOTOR_COUNT] = {-1, -1, 1, 1}; // 底盘电机方向修正[左前,右前,左后,右后]
 
 /* USER CODE END Variables */
 
@@ -200,6 +198,24 @@ const osThreadAttr_t DMid6MyActInitTask_attributes = {
 };
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
+static void MotorControl_ResetPidState(PID_HandleTypeDef *pid);
+static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *motor);
+static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSource_t input_source);
+static void MotorControl_UpdateMode(RC_InputSource_t input_source);
+static void MotorControl_UpdatePfActuators(void);
+static uint8_t MotorControl_RunModeActions(MotorControlState *state);
+static uint8_t MotorControl_RunLiftMode(MotorControlState *state);
+static void MotorControl_RunCubeMode(MotorControlState *state);
+static void MotorControl_RunWeaponMode(MotorControlState *state);
+static void Chassis_CalcVelocity(RC_InputSource_t input_source, ChassisVelocityCmd *cmd);
+static void Chassis_ApplyAutoOverride(ChassisVelocityCmd *cmd);
+static void Chassis_CalcMotorTargetSpeed(const ChassisVelocityCmd *cmd, int16_t target_speed[CHASSIS_MOTOR_COUNT]);
+static void Chassis_UpdateMotors(const int16_t target_speed[CHASSIS_MOTOR_COUNT],
+                                 uint8_t hold_enable,
+                                 MotorControlState *state);
+static void MotorControl_UpdateID5(void);
+static void MotorControl_UpdateAngleTargets(void);
+static void MotorControl_Run3508Control(void);
 /* USER CODE END FunctionPrototypes */
 
 void ModeChangeTaskFunction(void *argument);
@@ -255,7 +271,7 @@ void MX_FREERTOS_Init(void) {
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
-  /* Create one-shot init task: delay then trigger ID6/MYACT/DAMIAO zero-hold via AutoControl. */
+  /* 创建一次性上电初始化任务：延迟后触发 ID6吸盘升降电机/脉塔/达妙零点保持。 */
   DMid6MyActInitTaskHandle = osThreadNew(DMid6MyActInitTaskFunction, NULL, &DMid6MyActInitTask_attributes);
 
   /* Disable zeroing task: do not create MyActDamiaoZeroTask thread. */
@@ -286,45 +302,43 @@ void MX_FREERTOS_Init(void) {
  * 3) 周期性发送字符串（调试/连通性确认）
  */
 void ModeChangeTaskFunction(void *argument) {
+    uint16_t rx_pending = 0U;
+
+    (void)argument;
+
     /* 通信任务主循环：固定周期轮询 */
     for(;;) {
-        if (W5500_Present)
-        {
-        uint16_t rx_pending = 0U;
+        rx_pending = 0U;
 
-        W5500_Socket_Set();                                            // W5500端口初始化配置
+        if (W5500_Present) {
+            W5500_Socket_Set();                                        // W5500端口初始化配置
 
-        W5500_Interrupt_Process();                                     // W5500中断处理程序框架
-
-        if (W5500_Interrupt)                                           // 处理W5500中断
-        {
             W5500_Interrupt_Process();                                 // W5500中断处理程序框架
-        }
 
-        if (S0_State == (S_INIT | S_CONN))
-        {
-            /* Dual-trigger receive path:
-               1) interrupt flag (S_RECEIVE)
-               2) polling RX pending bytes (for missing/late interrupt cases) */
-            rx_pending = Read_W5500_SOCK_2Byte(0, Sn_RX_RSR);
-        }
-
-        if (((S0_Data & S_RECEIVE) == S_RECEIVE) ||                    // 中断触发
-            ((S0_State == (S_INIT | S_CONN)) && (rx_pending > 0U)))    // 轮询触发
-        {
-            S0_Data &= ~S_RECEIVE;
-            Process_Socket_Data(0);                                    // W5500接收并发送接收到的数据
-        }
-        else if (W5500_Send_Delay_Counter >= 500)                      // 定时发送字符串
-        {
-            if ((S0_State == (S_INIT | S_CONN)) && (RC_NetControl_IsEnabled() == 0U))
-            {
-                S0_Data &= ~S_TRANSMITOK;
-                memcpy(Tx_Buffer, "\r\n你好,优信电子!!!\r\n", 24);
-                Write_SOCK_Data_Buffer(0, Tx_Buffer, 24);              // 指定Socket(0~7)发送数据处理
+            if (W5500_Interrupt) {                                     // 处理W5500中断
+                W5500_Interrupt_Process();                             // W5500中断处理程序框架
             }
-            W5500_Send_Delay_Counter = 0;
-        }
+
+            if (S0_State == (S_INIT | S_CONN)) {
+                /* Dual-trigger receive path:
+                   1) interrupt flag (S_RECEIVE)
+                   2) polling RX pending bytes (for missing/late interrupt cases) */
+                rx_pending = Read_W5500_SOCK_2Byte(0, Sn_RX_RSR);
+            }
+
+            if (((S0_Data & S_RECEIVE) == S_RECEIVE) ||                // 中断触发
+                ((S0_State == (S_INIT | S_CONN)) && (rx_pending > 0U))) // 轮询触发
+            {
+                S0_Data &= ~S_RECEIVE;
+                Process_Socket_Data(0);                                // W5500接收并发送接收到的数据
+            } else if (W5500_Send_Delay_Counter >= 500) {              // 定时发送字符串
+                if ((S0_State == (S_INIT | S_CONN)) && (RC_NetControl_IsEnabled() == 0U)) {
+                    S0_Data &= ~S_TRANSMITOK;
+                    memcpy(Tx_Buffer, "\r\n你好,优信电子!!!\r\n", 24);
+                    Write_SOCK_Data_Buffer(0, Tx_Buffer, 24);          // 指定Socket(0~7)发送数据处理
+                }
+                W5500_Send_Delay_Counter = 0;
+            }
         }
 
         osDelay(COMM_TASK_PERIOD_MS);
@@ -333,463 +347,540 @@ void ModeChangeTaskFunction(void *argument) {
 
 /* USER CODE BEGIN MotorControlTaskFunction */
 /**
-  * @brief  电机控制线程入口函数（MotorControlTask）
-  * @param  argument: 未使用
-  * @retval None
+  * @brief  电机控制任务辅助函数
+  * @note   按输入源、模式动作、底盘计算、3508输出拆分主循环。
   */
 /* USER CODE END Header_MotorControlTaskFunction */
 /*
- * 电机控制主线程（ControlTask）
- * 每个周期执行顺序：
- * 1) 读取遥控器并更新模式
- * 2) 根据模式更新 电机和气缸的控制
- * 3) 计算底盘四轮目标速度（ID1~ID4）
- * 4) 写入 ID6~ID12 的目标角度
- * 5) 执行 3508 级联控制（角度环->速度环）
+ * 清空单个 PID 的积分项和三次误差缓存。
+ * 用于切换锁角/到达小误差区时，避免速度环或角度环残留输出造成回跳。
  */
-void MotorControlTaskFunction(void *argument) {
-    // 1. 底盘物理参数（根据实际机械结构填写，单位：m）
-  #define WHEEL_RADIUS   0.076f   // 轮子半径
-  #define WHEEL_ROT_RADIUS        0.347f        //旋转半径
+static void MotorControl_ResetPidState(PID_HandleTypeDef *pid)
+{
+    if (pid == NULL) {
+        return;
+    }
 
-  // 2. 控制参数（调试用，单位：转换系数）
-  #define MAX_LINEAR_SPEED  3.0f   // 最大线速度（m/s，如前进/平移）
-  #define MAX_ANGULAR_SPEED 2.0f   // 最大旋转角速度（rad/s）
-  #define RC_MID            992    // 遥控器通道中点值
+    pid->i_out = 0.0f;
+    pid->error[0] = 0.0f;
+    pid->error[1] = 0.0f;
+    pid->error[2] = 0.0f;
+}
 
-  // 3. 电机方向修正（1:正转，-1:反转，根据接线调整）
-  const int8_t MOTOR_DIR[4] = {-1, -1, 1, 1};  // [左前, 右前, 左后, 右后]
+/*
+ * 将 3508 累计编码器值换算成多圈机械角度。
+ * 返回单位为“度”，供 3508 角度环 target_angle/feedback 使用。
+ */
+static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *motor)
+{
+    if (motor == NULL) {
+        return 0;
+    }
 
-  // 4. 遥控器通道映射（根据实际遥控器定义）
-  #define CH_VX 2   // 前后速度通道（ch[2]）
-  #define CH_VY 0   // 左右平移通道（ch[0]）
-  #define CH_VW 3   // 遥控器旋转通道（ch[3]）
+    return (int32_t)(motor->total_ecd * 360.0f / ENCODER_MAX);
+}
 
-    TickType_t xLastWakeTime;
-    TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
+/*
+ * 处理输入源切换带来的状态复位。
+ * 输入源变化时清边沿检测和一次性触发锁存；进入 SAFE 时停止自动动作并关闭 PF0/PF1/PF3。
+ */
+static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSource_t input_source)
+{
+    if (state == NULL) {
+        return;
+    }
 
-    xLastWakeTime = xTaskGetTickCount();
-    uint8_t cube_lift_ref_inited = 0;      // ID6方块升降参考角是否已锁定（0未锁定，1已锁定）
-    uint8_t weapon_ref_inited = 0;         // ID7武器模式参考角是否已锁定（0未锁定，1已锁定）
-    uint8_t ch6_downstairs_trigger_latched = 0U; /* ch6=3 时仅触发一次 */
-    uint8_t ch7_sync_trigger_latched = 0U;      /* ch7=3 触发一次（按 ch6 子模式分流） */
-    uint8_t chassis_hold_ref_inited = 0U;       /* ch5=1,ch6=2 时锁定底盘四轮当前位置 */
-    RC_InputSource_t last_input_source = RC_INPUT_SOURCE_SAFE;
+    if (input_source != state->last_input_source) {
+        AutoControl_ChannelEdgeDetect_Reset(4U);
+        AutoControl_ChannelEdgeDetect_Reset(7U);
+        state->ch6_downstairs_trigger_latched = 0U;
+        state->ch7_sync_trigger_latched = 0U;
+        state->chassis_hold_ref_inited = 0U;
 
-
-
-    int32_t target_angle_MYACTUATOR = 0;   // 脉塔A4位置环目标角（单位0.01°，36000=360°，零点已预先设置）
-    float vx, vy, vw;                  // 底盘三自由度速度（m/s, m/s, rad/s）
-    float wheel_speed[4];              // 四个轮子的目标线速度（m/s）
-    int16_t motor_target_speed[4];     // 四个电机的目标转速（dps）
-    
-    /* 控制主循环 */
-    for(;;) {
-        /* Step 1: 模式选择（ch5） */
-        // 模式切换集中到控制任务中处理
-        RC_InputSource_t input_source = RC_GetInputSource();
-        uint8_t chassis_hold_enable = 0U;
-
-        if (input_source != last_input_source)
-        {
-            AutoControl_ChannelEdgeDetect_Reset(4U);
-            AutoControl_ChannelEdgeDetect_Reset(7U);
-            ch6_downstairs_trigger_latched = 0U;
-            ch7_sync_trigger_latched = 0U;
-            chassis_hold_ref_inited = 0U;
-
-            if (input_source == RC_INPUT_SOURCE_SAFE)
-            {
-                AutoControl_AbortAll();
-            }
-            last_input_source = input_source;
+        if (input_source == RC_INPUT_SOURCE_SAFE) {
+            AutoControl_AbortAll();
         }
 
-        if (input_source == RC_INPUT_SOURCE_SAFE)
-        {
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+        state->last_input_source = input_source;
+    }
+
+    if (input_source == RC_INPUT_SOURCE_SAFE) {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
+    }
+}
+
+/*
+ * 根据 ch5 更新整机工作模式。
+ * ch5=1 为升降模式，ch5=2 为方块模式，ch5=3 为武器模式；SAFE 下保持原模式不切换。
+ */
+static void MotorControl_UpdateMode(RC_InputSource_t input_source)
+{
+    int16_t ch5_val;
+
+    if (input_source == RC_INPUT_SOURCE_SAFE) {
+        return;
+    }
+
+    ch5_val = RC_Receive_ch(5);
+    if (ch5_val == 1) {
+        MODE = MODE_LIFT_CONTROL;
+    } else if (ch5_val == 3) {
+        MODE = MODE_WEAPON;
+    } else if (ch5_val == 2) {
+        MODE = MODE_CUBE;
+    }
+}
+
+/*
+ * 根据当前 MODE 和 ch4 边沿控制 PF 执行器。
+ * 方块模式控制 PF3/PF2 抽气泵，武器模式控制 PF1，升降模式控制 PF0。
+ */
+static void MotorControl_UpdatePfActuators(void)
+{
+    int16_t ch4_val = RC_Receive_ch(4);
+    uint8_t ch4_edge = AutoControl_ChannelEdgeDetect_Update(4U, ch4_val);
+
+    if (MODE == MODE_CUBE) {
+        if (ch4_edge == AUTO_EDGE_RISING) {
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, GPIO_PIN_SET);
+        } else if (ch4_edge == AUTO_EDGE_FALLING) {
             HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, GPIO_PIN_RESET);
+        }
+    } else if (MODE == MODE_WEAPON) {
+        if (ch4_edge == AUTO_EDGE_RISING) {
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_SET);
+        } else if (ch4_edge == AUTO_EDGE_FALLING) {
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
+        }
+    } else if (MODE == MODE_LIFT_CONTROL) {
+        if (ch4_edge == AUTO_EDGE_RISING) {
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
+        } else if (ch4_edge == AUTO_EDGE_FALLING) {
+            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
+        }
+    }
+}
+
+/*
+ * 分发当前模式的周期动作，并返回是否启用底盘锁角。
+ * 升降模式可能返回 ch6=2 的底盘锁角请求；方块/武器模式只执行各自动作。
+ */
+static uint8_t MotorControl_RunModeActions(MotorControlState *state)
+{
+    uint8_t chassis_hold_enable = 0U;
+
+    if (state == NULL) {
+        return 0U;
+    }
+
+    if (MODE == MODE_LIFT_CONTROL) {
+        chassis_hold_enable = MotorControl_RunLiftMode(state);
+    } else if (MODE == MODE_CUBE) {
+        MotorControl_RunCubeMode(state);
+    } else if (MODE == MODE_WEAPON) {
+        MotorControl_RunWeaponMode(state);
+    } else {
+        state->cube_lift_ref_inited = 0U;
+        state->weapon_ref_inited = 0U;
+        state->ch7_sync_trigger_latched = 0U;
+    }
+
+    return chassis_hold_enable;
+}
+
+/*
+ * 执行升降模式逻辑。
+ * ch7 上升沿触发自动上楼；ch6=3 触发一次自动下楼；ch6=2 使能底盘四轮锁角。
+ */
+static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
+{
+    int16_t ch7_val = RC_Receive_ch(7);
+    int16_t ch6_val = RC_Receive_ch(6);
+    uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
+    uint8_t chassis_hold_enable = (ch6_val == 2) ? 1U : 0U;
+
+    state->cube_lift_ref_inited = 0U;
+    state->weapon_ref_inited = 0U;
+
+    if (ch7_edge == AUTO_EDGE_RISING) {
+        AutoControl_RunLiftUntilHeightDrop();
+    }
+
+    if ((ch6_val == 3) && (state->ch6_downstairs_trigger_latched == 0U)) {
+        state->ch6_downstairs_trigger_latched = 1U;
+        AutoControl_RunDownstairs();
+    } else if (ch6_val != 3) {
+        state->ch6_downstairs_trigger_latched = 0U;
+    }
+
+    return chassis_hold_enable;
+}
+
+/*
+ * 执行方块模式姿态动作。
+ * ch7=3 作为一次性触发，按 ch6 的档位选择初始/高位/低位/转运/放置等 AutoControl 姿态。
+ */
+static void MotorControl_RunCubeMode(MotorControlState *state)
+{
+    int16_t ch6_val = RC_Receive_ch(6);
+    int16_t ch7_val = RC_Receive_ch(7);
+
+    state->weapon_ref_inited = 0U;
+
+    if ((ch7_val == 3) && (state->ch7_sync_trigger_latched == 0U)) {
+        state->ch7_sync_trigger_latched = 1U;
+
+        if (ch6_val == 0) {
+            AutoControl_RuninitialCubeGrabPose();
+        } else if (ch6_val == 1) {
+            AutoControl_RunHighCubeGrabPose();
+        } else if (ch6_val == 2) {
+            AutoControl_RunLowCubeGrabPose();
+        } else if (ch6_val == 3) {
+            AutoControl_RunTranCubeGrabPose();
+        } else if (ch6_val == 4) {
+            AutoControl_RunPutCubeGrabPose();
+        } else if (ch6_val == 5) {
+            AutoControl_RunPUTmidCubeGrabPose();
+        }
+    } else if (ch7_val != 3) {
+        state->ch7_sync_trigger_latched = 0U;
+    }
+}
+
+/*
+ * 执行武器模式 ID7武器头夹爪抬升电机位置控制。
+ * 首次进入先锁定 ID7武器头夹爪抬升电机当前角度，之后用 ch1 正/负选择对接位或初始位目标角。
+ */
+static void MotorControl_RunWeaponMode(MotorControlState *state)
+{
+    int16_t ch1_val = RC_Receive_ch(1);
+
+    state->cube_lift_ref_inited = 0U;
+    state->ch7_sync_trigger_latched = 0U;
+
+    if (state->weapon_ref_inited == 0U) {
+        target_angleID7 = MotorControl_GetMotorAngleDeg(&motor3508_group.motors[6]);
+        state->weapon_ref_inited = 1U;
+    }
+
+    if (ch1_val > 0) {
+        target_angleID7 = ID7_TARGET_ECD_Y;
+    } else if (ch1_val < 0) {
+        target_angleID7 = ID7_TARGET_ECD_X;
+    }
+}
+
+/*
+ * 计算底盘三自由度速度指令。
+ * 平移来自 CH_VX/CH_VY；NET 模式旋转来自上位机目标航向 PID；RC 模式旋转由 ch3 直接映射。
+ */
+static void Chassis_CalcVelocity(RC_InputSource_t input_source, ChassisVelocityCmd *cmd)
+{
+    float rc_vx;
+    float rc_vy;
+    float pid_vw_cmd = 0.0f;
+    float linear_mag;
+    float blend;
+    float vw_limit;
+    float rc_vw;
+    int16_t yaw_target_cdeg;
+    int16_t yaw_err_abs_cdeg = 0;
+    uint32_t net_age_ms;
+
+    if (cmd == NULL) {
+        return;
+    }
+
+    rc_vx = (float)RC_Receive_ch(CH_VX) / RC_STICK_FULL_SCALE;
+    rc_vy = (float)RC_Receive_ch(CH_VY) / RC_STICK_FULL_SCALE;
+    yaw_target_cdeg = g_host_target_yaw_cdeg;
+    net_age_ms = NetCtrl_GetAgeMs();
+
+    if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
+        IMU_PID_SetTargetCdeg(yaw_target_cdeg);
+        pid_vw_cmd = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(), YAW_LOCK_PID_DT_S);
+
+        yaw_err_abs_cdeg = IMU_PID_GetLastErrorCdeg();
+        if (yaw_err_abs_cdeg < 0) {
+            yaw_err_abs_cdeg = (int16_t)(-yaw_err_abs_cdeg);
         }
 
-        if (input_source != RC_INPUT_SOURCE_SAFE)
-        {
-            if (RC_Receive_ch(5) == 1)
-            {
-                MODE = MODE_LIFT_CONTROL;
-            }
-            else if (RC_Receive_ch(5) == 3)
-            {
-                MODE = MODE_WEAPON;
-            }
-            else if (RC_Receive_ch(5) == 2)
-            {
-                MODE = MODE_CUBE;
-            }
-        }
-
-        // PF执行器集中控制：
-        // PF0=上下楼梯气缸，PF1=夹取武器头气缸，PF3=抽气泵，PF2初始化但闲置
-        // ch4 仅在 1<->3 边沿变化时更新当前模式的输出状态
-        {
-            /* Step 2: PF执行器控制（ch4边沿触发，不同模式映射不同输出） */
-            int16_t ch4_val = RC_Receive_ch(4);
-            uint8_t ch4_edge = AutoControl_ChannelEdgeDetect_Update(4U, ch4_val);
-
-
-            if (MODE == MODE_CUBE) {
-                // 方块模式 -> 抽气泵(PF3)
-                if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_SET);
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_SET);
-                } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_3, GPIO_PIN_RESET);
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_2, GPIO_PIN_RESET);
-                }
-                
-            } else if (MODE == MODE_WEAPON) {
-                // 武器模式 -> 夹取武器头气缸(PF1)
-                if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_SET);
-                } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_1, GPIO_PIN_RESET);
-                }
-                
-            } else if (MODE == MODE_LIFT_CONTROL) {
-                // 升降模式 -> 上下楼梯气缸(PF0)
-                if (ch4_edge == AUTO_EDGE_RISING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_SET);
-                } else if (ch4_edge == AUTO_EDGE_FALLING) {
-                    HAL_GPIO_WritePin(GPIOF,GPIO_PIN_0, GPIO_PIN_RESET);
-                }
-                
+        if (yaw_err_abs_cdeg < YAW_LOCK_ERR_DEADBAND_CDEG) {
+            pid_vw_cmd = 0.0f;
+        } else if (yaw_err_abs_cdeg <= YAW_LOCK_MIN_OUTPUT_ERR_CDEG) {
+            if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < YAW_LOCK_VW_MIN)) {
+                pid_vw_cmd = YAW_LOCK_VW_MIN;
+            } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -YAW_LOCK_VW_MIN)) {
+                pid_vw_cmd = -YAW_LOCK_VW_MIN;
             }
 
-        }
-
-
-
-        if(MODE == MODE_LIFT_CONTROL)  // 升降控制模式
-        {
-            cube_lift_ref_inited = 0;   // 离开方块控制逻辑后，清掉 ID6/脉塔那套参考初始化标志。
-            weapon_ref_inited = 0;      // 离开武器控制逻辑后，清掉 ID7 参考初始化标志。
-            int16_t ch7_val = RC_Receive_ch(7);  // 读取 ch7，用它触发“自动上楼”。
-            int16_t ch6_val = RC_Receive_ch(6);  // 读取 ch6，用它触发“自动下楼”。
-            uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val); // 只在 1->3 的边沿那一刻触发一次上楼流程。
-            chassis_hold_enable = (ch6_val == 2) ? 1U : 0U;
-            
-            if (ch7_edge == AUTO_EDGE_RISING) {  // ch7 从 1 跳到 3，认定为“开始自动上楼”。
-                AutoControl_RunLiftUntilHeightDrop(); // 这里只启动上楼状态机，不在这里阻塞执行整套动作。
+            if (pid_vw_cmd > YAW_LOCK_VW_NEAR_LIMIT) {
+                pid_vw_cmd = YAW_LOCK_VW_NEAR_LIMIT;
+            } else if (pid_vw_cmd < -YAW_LOCK_VW_NEAR_LIMIT) {
+                pid_vw_cmd = -YAW_LOCK_VW_NEAR_LIMIT;
             }
-            if ((ch6_val == 3) && (ch6_downstairs_trigger_latched == 0U)) { // ch6 第一次进入 3 时，触发一次自动下楼。
-                ch6_downstairs_trigger_latched = 1U; // 锁存触发标志，防止 ch6 一直等于 3 时重复触发。
-                AutoControl_RunDownstairs();         // 启动下楼状态机。
+        } else if (yaw_err_abs_cdeg <= YAW_LOCK_MID_OUTPUT_ERR_CDEG) {
+            if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < YAW_LOCK_VW_MID_MIN)) {
+                pid_vw_cmd = YAW_LOCK_VW_MID_MIN;
+            } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -YAW_LOCK_VW_MID_MIN)) {
+                pid_vw_cmd = -YAW_LOCK_VW_MID_MIN;
             }
-            else if (ch6_val != 3)
-            {
-                ch6_downstairs_trigger_latched = 0U; // 只要 ch6 离开 3，就允许下一次重新触发自动下楼。
+
+            if (pid_vw_cmd > YAW_LOCK_VW_MID_LIMIT) {
+                pid_vw_cmd = YAW_LOCK_VW_MID_LIMIT;
+            } else if (pid_vw_cmd < -YAW_LOCK_VW_MID_LIMIT) {
+                pid_vw_cmd = -YAW_LOCK_VW_MID_LIMIT;
             }
         }
-        else if(MODE == MODE_CUBE)     // 方块控制模式
-        {
-            int16_t ch6_val = RC_Receive_ch(6); // 模式子通道：1=3508(ID6)控制，2=脉塔位置环控制
-            int16_t ch7_val = RC_Receive_ch(7); // 触发同步任务通道：ch7=3 时可触发
+    } else {
+        IMU_PID_SetTargetCdeg(0);
+        IMU_PID_Reset();
+        pid_vw_cmd = 0.0f;
+    }
 
-            weapon_ref_inited = 0;
+    cmd->vx = rc_vx * MAX_LINEAR_SPEED;
+    cmd->vy = rc_vy * MAX_LINEAR_SPEED;
 
+    linear_mag = sqrtf(rc_vx * rc_vx + rc_vy * rc_vy);
+    if (linear_mag > 1.0f) {
+        linear_mag = 1.0f;
+    }
 
-            //夹取高处方块的姿态动作
-            if ((ch7_val == 3) && (ch7_sync_trigger_latched == 0U))
-            {
-                ch7_sync_trigger_latched = 1U;
-                //上位机版本
-                if (ch6_val == 0)
-                {
-                    AutoControl_RuninitialCubeGrabPose();
-                }
-                if (ch6_val == 1)
-                {
-                    AutoControl_RunHighCubeGrabPose();
-                }
-				if (ch6_val == 2)
-                {
-                    AutoControl_RunLowCubeGrabPose();
-                }
-				if (ch6_val == 3)
-                {
-                    AutoControl_RunTranCubeGrabPose();
-                }
-                if (ch6_val == 4)
-                {
-                    AutoControl_RunPutCubeGrabPose();
-                }
-                if (ch6_val == 5)
-                {
-                    AutoControl_RunPUTmidCubeGrabPose();
-                }
-                //遥控器测试版本
-                // if (ch6_val == 0)
-                // {
-                //     AutoControl_RuninitialCubeGrabPose();
-                // }
-                // if (ch6_val == 1)
-                // {
-                //     AutoControl_RunHighCubeGrabPose();
-                // }
-				// if (ch6_val == 2)
-                // {
-                //     AutoControl_RunTranCubeGrabPose();
-                // }
-				// if (ch6_val == 3)
-                // {
-                //     AutoControl_RunPutCubeGrabPose();
-                // }
-                // if (ch6_val == 4)
-                // {
-                //     AutoControl_RunLowCubeGrabPose();
-                // }
-            }
-            else if (ch7_val != 3)
-            {
-                ch7_sync_trigger_latched = 0U;
-            }
+    if (linear_mag <= YAW_LOCK_MOVE_BLEND_START) {
+        blend = 0.0f;
+    } else if (linear_mag >= YAW_LOCK_MOVE_BLEND_FULL) {
+        blend = 1.0f;
+    } else {
+        blend = (linear_mag - YAW_LOCK_MOVE_BLEND_START) /
+                (YAW_LOCK_MOVE_BLEND_FULL - YAW_LOCK_MOVE_BLEND_START);
+    }
 
+    vw_limit = YAW_LOCK_VW_LIMIT_IDLE +
+               (YAW_LOCK_VW_LIMIT_MOVE - YAW_LOCK_VW_LIMIT_IDLE) * blend;
+
+    cmd->vw = pid_vw_cmd;
+    if (cmd->vw > vw_limit) {
+        cmd->vw = vw_limit;
+    } else if (cmd->vw < -vw_limit) {
+        cmd->vw = -vw_limit;
+    }
+
+    if (input_source == RC_INPUT_SOURCE_RC) {
+        rc_vw = (float)RC_Receive_ch(CH_VW) / RC_STICK_FULL_SCALE;
+        cmd->vw = rc_vw * MAX_LINEAR_SPEED / WHEEL_ROT_RADIUS;
+    }
+}
+
+/*
+ * 应用 AutoControl 对底盘速度的接管。
+ * 自动上下楼流程输出 ID5小轮电机速度命令时，将其换算为底盘前后线速度，并清零横移。
+ */
+static void Chassis_ApplyAutoOverride(ChassisVelocityCmd *cmd)
+{
+    int16_t auto_chassis_speed = 0;
+
+    if (cmd == NULL) {
+        return;
+    }
+
+    if (AutoControl_GetChassisSpeedCmd(&auto_chassis_speed) != 0U) {
+        cmd->vx = (float)auto_chassis_speed * WHEEL_CIRCUMFERENCE / 360.0f;
+        cmd->vy = 0.0f;
+    }
+}
+
+/*
+ * 将底盘 vx/vy/vw 换算为 ID1-ID4 的目标转速。
+ * 这里完成麦轮运动学、轮周长换算、电机方向修正和底盘速度限幅。
+ */
+static void Chassis_CalcMotorTargetSpeed(const ChassisVelocityCmd *cmd, int16_t target_speed[CHASSIS_MOTOR_COUNT])
+{
+    float wheel_speed[CHASSIS_MOTOR_COUNT];
+    uint8_t i;
+
+    if ((cmd == NULL) || (target_speed == NULL)) {
+        return;
+    }
+
+    wheel_speed[0] = cmd->vx + cmd->vy + cmd->vw * WHEEL_ROT_RADIUS;
+    wheel_speed[1] = cmd->vx - cmd->vy + cmd->vw * WHEEL_ROT_RADIUS;
+    wheel_speed[2] = cmd->vx - cmd->vy - cmd->vw * WHEEL_ROT_RADIUS;
+    wheel_speed[3] = cmd->vx + cmd->vy - cmd->vw * WHEEL_ROT_RADIUS;
+
+    for (i = 0U; i < CHASSIS_MOTOR_COUNT; i++) {
+        target_speed[i] = (int16_t)(wheel_speed[i] / WHEEL_CIRCUMFERENCE * 360.0f);
+        target_speed[i] *= CHASSIS_MOTOR_DIR[i];
+
+        if (target_speed[i] > CHASSIS_SPEED_LIMIT_DPS) {
+            target_speed[i] = CHASSIS_SPEED_LIMIT_DPS;
+        } else if (target_speed[i] < -CHASSIS_SPEED_LIMIT_DPS) {
+            target_speed[i] = -CHASSIS_SPEED_LIMIT_DPS;
         }
-        else if(MODE == MODE_WEAPON) { // 夹取武器模式：ID7多圈位置环
-            cube_lift_ref_inited = 0;
-            ch7_sync_trigger_latched = 0U;
+    }
+}
 
-            if(weapon_ref_inited == 0){
-                // 进入武器模式时锁定当前角度，避免目标角突变
-                target_angleID7 = (int32_t)(motor3508_group.motors[6].total_ecd * 360.0f / ENCODER_MAX);
-                
-                weapon_ref_inited = 1;
-            }
+/*
+ * 更新 ID1-ID4 底盘电机目标。
+ * 普通状态写入速度环目标；锁角状态首次记录当前角度，随后用角度环生成速度目标保持四轮不动。
+ */
+static void Chassis_UpdateMotors(const int16_t target_speed[CHASSIS_MOTOR_COUNT],
+                                 uint8_t hold_enable,
+                                 MotorControlState *state)
+{
+    Motor3508_HandleTypeDef *motor;
+    PID_HandleTypeDef *angle_pid;
+    PID_HandleTypeDef *speed_pid;
+    int32_t feedback_angle;
+    float speed_target;
+    uint8_t i;
 
-            {
-                int16_t ch1_val = RC_Receive_ch(1);
-                if(ch1_val > 0){
-                    target_angleID7 = ID7_TARGET_ECD_Y;
-                } else if(ch1_val < -0){
-                    target_angleID7 = 0;
-                }
+    if ((target_speed == NULL) || (state == NULL)) {
+        return;
+    }
+
+    if (hold_enable != 0U) {
+        if (state->chassis_hold_ref_inited == 0U) {
+            for (i = 0U; i < CHASSIS_MOTOR_COUNT; i++) {
+                motor3508_group.motors[i].target_angle =
+                    MotorControl_GetMotorAngleDeg(&motor3508_group.motors[i]);
+                MotorControl_ResetPidState(&motor3508_pid.angle_pid[i]);
+                MotorControl_ResetPidState(&motor3508_pid.speed_pid[i]);
             }
-        }else{
-            cube_lift_ref_inited = 0;
-            weapon_ref_inited = 0;
-            ch7_sync_trigger_latched = 0U;
+            state->chassis_hold_ref_inited = 1U;
         }
-        /* MYACT target is written only by AutoControl sync task. */
 
-        // --------------------------
-        // 步骤1：读取遥控器通道并映射为vx、vy、vw
-        // --------------------------
-        {
-            float rc_vx = (RC_Receive_ch(CH_VX) - 0) / 600.0f;  // 前后比例（-1~1）
-            float rc_vy = (RC_Receive_ch(CH_VY) - 0) / 600.0f;  // 左右平移比例（-1~1）
-            int16_t yaw_target_cdeg = g_host_target_yaw_cdeg; // 来自上位机的目标航向角
-            uint32_t net_age_ms = NetCtrl_GetAgeMs();
-            float pid_vw_cmd = 0.0f;
-            int16_t yaw_err_abs_cdeg;
-            float linear_mag;
-            float blend;
-            float vw_limit;
+        for (i = 0U; i < CHASSIS_MOTOR_COUNT; i++) {
+            motor = &motor3508_group.motors[i];
+            angle_pid = &motor3508_pid.angle_pid[i];
+            speed_pid = &motor3508_pid.speed_pid[i];
+            feedback_angle = MotorControl_GetMotorAngleDeg(motor);
+            speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, feedback_angle);
 
-            /* 可调参数（平移 + 锁航向）：建议只调这里 */
-            const int16_t yaw_lock_err_deadband_cdeg = 8;    // 航向误差死区(0.08°)
-            const float yaw_lock_vw_limit_idle = 3.50f;      // 低平移时航向修正上限(rad/s)
-            const float yaw_lock_vw_limit_move = 2.45f;      // 高平移时航向修正上限(rad/s)
-            const float yaw_lock_move_blend_start = 0.08f;   // 平移幅值起点：稍微开始平移就提前收紧航向修正
-            const float yaw_lock_move_blend_full = 0.60f;    // 平移幅值终点：中等平移时就完全使用 MOVE 上限
-            const float yaw_lock_pid_dt_s = 0.01f;           // PID离散周期(s)，需与任务周期一致
-            const int16_t yaw_lock_min_output_err_cdeg = 100; // 小角度补偿窗口上限(1.0°)
-            const int16_t yaw_lock_mid_output_err_cdeg = 500; // 中小角度补偿窗口上限(5.0°)
-            const float yaw_lock_vw_min = 0.08f;             // 小角度最小修正角速度(rad/s)
-            const float yaw_lock_vw_near_limit = 0.16f;      // 小角度区最大修正角速度(rad/s)
-            const float yaw_lock_vw_mid_min = 0.22f;         // 1°~5° 区间最小修正角速度(rad/s)
-            const float yaw_lock_vw_mid_limit = 0.32f;       // 1°~5° 区间最大修正角速度(rad/s)
-
-            //航向角pid超时保护
-            if (net_age_ms <= NET_CTRL_TIMEOUT_MS) {
-                IMU_PID_SetTargetCdeg(yaw_target_cdeg);
-                pid_vw_cmd = -IMU_PID_UpdateYaw(NetCtrl_GetYawRaw(), yaw_lock_pid_dt_s);
-
-                yaw_err_abs_cdeg = IMU_PID_GetLastErrorCdeg();
-                if (yaw_err_abs_cdeg < 0) {
-                    yaw_err_abs_cdeg = (int16_t)(-yaw_err_abs_cdeg);
-                }
-                if (yaw_err_abs_cdeg < yaw_lock_err_deadband_cdeg) {
-                    pid_vw_cmd = 0.0f;
-                } else if (yaw_err_abs_cdeg <= yaw_lock_min_output_err_cdeg) {
-                    if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < yaw_lock_vw_min)) {
-                        pid_vw_cmd = yaw_lock_vw_min;
-                    } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -yaw_lock_vw_min)) {
-                        pid_vw_cmd = -yaw_lock_vw_min;
-                    }
-                    if (pid_vw_cmd > yaw_lock_vw_near_limit) {
-                        pid_vw_cmd = yaw_lock_vw_near_limit;
-                    } else if (pid_vw_cmd < -yaw_lock_vw_near_limit) {
-                        pid_vw_cmd = -yaw_lock_vw_near_limit;
-                    }
-                } else if (yaw_err_abs_cdeg <= yaw_lock_mid_output_err_cdeg) {
-                    if ((pid_vw_cmd > 0.0f) && (pid_vw_cmd < yaw_lock_vw_mid_min)) {
-                        pid_vw_cmd = yaw_lock_vw_mid_min;
-                    } else if ((pid_vw_cmd < 0.0f) && (pid_vw_cmd > -yaw_lock_vw_mid_min)) {
-                        pid_vw_cmd = -yaw_lock_vw_mid_min;
-                    }
-                    if (pid_vw_cmd > yaw_lock_vw_mid_limit) {
-                        pid_vw_cmd = yaw_lock_vw_mid_limit;
-                    } else if (pid_vw_cmd < -yaw_lock_vw_mid_limit) {
-                        pid_vw_cmd = -yaw_lock_vw_mid_limit;
-                    }
-                }
+            if (fabsf(angle_pid->error[0]) < 4.0f) {
+                motor->target_speed = 0;
+                MotorControl_ResetPidState(speed_pid);
             } else {
-                IMU_PID_SetTargetCdeg(0);
-                IMU_PID_Reset();
-                pid_vw_cmd = 0.0f;
-            }
-            // 映射为实际速度（乘以最大速度限制）
-            vx = rc_vx * MAX_LINEAR_SPEED;    // 前后速度（正：前，负：后）
-            vy = rc_vy * MAX_LINEAR_SPEED;    // 左右平移速度（正：右，负：左）
-            // 平移越大，允许的航向修正越小，避免“平移像旋转”
-            linear_mag = sqrtf(rc_vx * rc_vx + rc_vy * rc_vy);
-            if (linear_mag > 1.0f) {
-                linear_mag = 1.0f;
-            }
-            if (linear_mag <= yaw_lock_move_blend_start) {
-                blend = 0.0f;
-            } else if (linear_mag >= yaw_lock_move_blend_full) {
-                blend = 1.0f;
-            } else {
-                blend = (linear_mag - yaw_lock_move_blend_start) /
-                        (yaw_lock_move_blend_full - yaw_lock_move_blend_start);
-            }
-
-            vw_limit = yaw_lock_vw_limit_idle +
-                       (yaw_lock_vw_limit_move - yaw_lock_vw_limit_idle) * blend;
-
-            vw = pid_vw_cmd;
-            if (vw > vw_limit) {
-                vw = vw_limit;
-            } else if (vw < -vw_limit) {
-                vw = -vw_limit;
-            }
-
-            if (input_source == RC_INPUT_SOURCE_RC) {
-                float rc_vw = (RC_Receive_ch(CH_VW) - 0) / 600.0f;  // 遥控器旋转比例（-1~1）
-                vw = rc_vw * MAX_LINEAR_SPEED / WHEEL_ROT_RADIUS;   // 与前进共用同一轮速映射
+                motor->target_speed = (int16_t)speed_target;
             }
         }
+    } else {
+        state->chassis_hold_ref_inited = 0U;
 
+        for (i = 0U; i < CHASSIS_MOTOR_COUNT; i++) {
+            motor3508_group.motors[i].target_speed = target_speed[i];
+        }
+    }
+}
+
+/*
+ * 更新升降模式下 ID5小轮电机速度目标。
+ * 自动动作运行时不覆盖 AutoControl；升降模式下由 ch1 映射速度，其它模式下置零。
+ */
+static void MotorControl_UpdateID5(void)
+{
+    int16_t ch1_val;
+    int16_t m5_target;
+
+    if (AutoControl_IsMotionRunning() != 0U) {
+        return;
+    }
+
+    if (MODE == MODE_LIFT_CONTROL) {
+        ch1_val = RC_Receive_ch(1);
+        m5_target = (int16_t)(ch1_val * ((float)ID5_SPEED_LIMIT_DPS / RC_STICK_FULL_SCALE));
+
+        if (m5_target > ID5_SPEED_LIMIT_DPS) {
+            m5_target = ID5_SPEED_LIMIT_DPS;
+        } else if (m5_target < -ID5_SPEED_LIMIT_DPS) {
+            m5_target = -ID5_SPEED_LIMIT_DPS;
+        }
+
+        motor3508_group.motors[4].target_speed = m5_target;
+    } else {
+        motor3508_group.motors[4].target_speed = 0;
+    }
+}
+
+/*
+ * 将全局目标角写入 ID7武器头夹爪抬升电机及 ID8-ID12 的 3508 句柄。
+ * ID6吸盘升降电机目标角由 AutoControl 同步任务维护，因此这里保持原逻辑不写 ID6。
+ */
+static void MotorControl_UpdateAngleTargets(void)
+{
+    motor3508_group.motors[6].target_angle = target_angleID7;
+    motor3508_group.motors[7].target_angle = target_angleID8;
+    motor3508_group.motors[8].target_angle = target_angleID9;
+    motor3508_group.motors[9].target_angle = target_angleID10;
+    motor3508_group.motors[10].target_angle = target_angleID11;
+    motor3508_group.motors[11].target_angle = target_angleID12;
+}
+
+/*
+ * 执行 3508 级联控制输出。
+ * 先清 ID6吸盘升降电机、ID7武器头夹爪抬升电机及 ID8-ID12 的速度目标，再由角度环刷新目标速度，最后统一跑速度环并发送 CAN 指令。
+ */
+static void MotorControl_Run3508Control(void)
+{
+    uint8_t i;
+
+    for (i = 5U; i < MOTOR_LOGIC_COUNT; i++) {
+        motor3508_group.motors[i].target_speed = 0;
+    }
+
+    Motor3508_AngleControl();
+    Motor3508_SpeedControl();
+}
+
+void MotorControlTaskFunction(void *argument) {
+    /*
+     * 电机控制主线程（ControlTask）
+     * 每个周期执行顺序：
+     * 1) 读取输入源并更新模式
+     * 2) 执行当前模式动作与执行器控制
+     * 3) 计算底盘四轮目标速度或底盘锁角
+     * 4) 写入 ID5小轮电机、ID7武器头夹爪抬升电机及 ID8~ID12 的目标
+     * 5) 执行 3508 级联控制（角度环->速度环）
+     */
+
+    /* 调度周期 */
+    const TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
+    TickType_t xLastWakeTime = xTaskGetTickCount();
+
+    /* 控制状态 */
+    MotorControlState state = {0};
+    RC_InputSource_t input_source = RC_INPUT_SOURCE_SAFE;
+    uint8_t chassis_hold_enable = 0U;
+
+    /* 底盘速度与四轮目标 */
+    ChassisVelocityCmd chassis_cmd = {0.0f, 0.0f, 0.0f};
+    int16_t chassis_target_speed[CHASSIS_MOTOR_COUNT] = {0};
+
+    (void)argument;
+    state.last_input_source = RC_INPUT_SOURCE_SAFE;
+
+    for(;;) {
+        input_source = RC_GetInputSource();
+        chassis_hold_enable = 0U;
+
+        MotorControl_HandleInputSource(&state, input_source);
+        MotorControl_UpdateMode(input_source);
+        MotorControl_UpdatePfActuators();
+        chassis_hold_enable = MotorControl_RunModeActions(&state);
+
+        Chassis_CalcVelocity(input_source, &chassis_cmd);
         AutoControl_Process();
-        //自动下楼梯接管程序
-        {
-            int16_t auto_chassis_speed;
-            if (AutoControl_GetChassisSpeedCmd(&auto_chassis_speed) != 0U)
-            {
-                const float WHEEL_CIRCUMFERENCE = 2 * 3.14159f * WHEEL_RADIUS;
-                vx = (float)auto_chassis_speed * WHEEL_CIRCUMFERENCE / 360.0f;
-                vy = 0.0f;
-            }
-        }
+        Chassis_ApplyAutoOverride(&chassis_cmd);
+        Chassis_CalcMotorTargetSpeed(&chassis_cmd, chassis_target_speed);
+        Chassis_UpdateMotors(chassis_target_speed, chassis_hold_enable, &state);
 
-        // --------------------------
-        // 步骤2：计算四个轮子的目标线速度（m/s）
-        // --------------------------
-        wheel_speed[0] = vx + vy + vw * WHEEL_ROT_RADIUS;  // 左前
-        wheel_speed[1] = vx - vy + vw * WHEEL_ROT_RADIUS;  // 右前
-        wheel_speed[2] = vx - vy - vw * WHEEL_ROT_RADIUS;  // 左后
-        wheel_speed[3] = vx + vy - vw * WHEEL_ROT_RADIUS;  // 右后
-
-        // --------------------------
-        // 步骤3：将轮子线速度转换为电机转速（dps）
-        // --------------------------
-        {
-            const float WHEEL_CIRCUMFERENCE = 2 * 3.14159f * WHEEL_RADIUS;  // 轮子周长(m)
-            for(int i = 0; i < 4; i++)
-            {
-                motor_target_speed[i] = (int16_t)(wheel_speed[i] / WHEEL_CIRCUMFERENCE * 360.0f);
-                motor_target_speed[i] *= MOTOR_DIR[i];
-
-                if(motor_target_speed[i] > 6500) motor_target_speed[i] = 6500;
-                else if(motor_target_speed[i] < -6500) motor_target_speed[i] = -6500;
-            }
-        }
-
-        // ID 1-4
-        if (chassis_hold_enable != 0U) {
-            if (chassis_hold_ref_inited == 0U) {
-                for (int i = 0; i < 4; i++) {
-                    PID_HandleTypeDef *angle_pid = &motor3508_pid.angle_pid[i];
-                    PID_HandleTypeDef *speed_pid = &motor3508_pid.speed_pid[i];
-                    motor3508_group.motors[i].target_angle =
-                        (int32_t)(motor3508_group.motors[i].total_ecd * 360.0f / ENCODER_MAX);
-                    angle_pid->i_out = 0.0f;
-                    angle_pid->error[0] = 0.0f;
-                    angle_pid->error[1] = 0.0f;
-                    angle_pid->error[2] = 0.0f;
-                    speed_pid->i_out = 0.0f;
-                    speed_pid->error[0] = 0.0f;
-                    speed_pid->error[1] = 0.0f;
-                    speed_pid->error[2] = 0.0f;
-                }
-                chassis_hold_ref_inited = 1U;
-            }
-
-            for (int i = 0; i < 4; i++) {
-                Motor3508_HandleTypeDef *motor = &motor3508_group.motors[i];
-                PID_HandleTypeDef *angle_pid = &motor3508_pid.angle_pid[i];
-                PID_HandleTypeDef *speed_pid = &motor3508_pid.speed_pid[i];
-                int32_t feedback_angle = (int32_t)(motor->total_ecd * 360.0f / ENCODER_MAX);
-                float speed_target = Motor3508_AnglePID_Calc(angle_pid, motor->target_angle, feedback_angle);
-
-                if (fabsf(angle_pid->error[0]) < 4.0f) {
-                    motor->target_speed = 0;
-                    speed_pid->i_out = 0.0f;
-                    speed_pid->error[0] = 0.0f;
-                    speed_pid->error[1] = 0.0f;
-                    speed_pid->error[2] = 0.0f;
-                } else {
-                    motor->target_speed = (int16_t)speed_target;
-                }
-            }
-        } else {
-            chassis_hold_ref_inited = 0U;
-            motor3508_group.motors[0].target_speed = motor_target_speed[0];  // ID1
-            motor3508_group.motors[1].target_speed = motor_target_speed[1];  // ID2
-            motor3508_group.motors[2].target_speed = motor_target_speed[2];  // ID3
-            motor3508_group.motors[3].target_speed = motor_target_speed[3];  // ID4
-        }
-
-         // ch[1]仅在升降模式控制ID5，自动上/下楼运行时不覆盖自动速度
-        if (AutoControl_IsMotionRunning() != 0U) {
-            /* ID5 is controlled by AutoControl_Process(). */
-        } else if (MODE == MODE_LIFT_CONTROL) {
-            int16_t ch1_val = RC_Receive_ch(1);
-            int16_t m5_target = (int16_t)(ch1_val * (5000.0f / 600.0f));
-            if (m5_target > 5000) m5_target = 5000;
-            else if (m5_target < -5000) m5_target = -5000;
-          motor3508_group.motors[4].target_speed = m5_target;  // ID5
-        } else {
-            motor3508_group.motors[4].target_speed = 0;
-        } 
-
-        // ID6-ID12角度控制
-        // ID6 target is written only by AutoControl sync task.
-        motor3508_group.motors[6].target_angle = target_angleID7;  // ID7 (CAN2 ID=1)
-        motor3508_group.motors[7].target_angle = target_angleID8;  // ID8 (CAN2 ID=2)
-        motor3508_group.motors[8].target_angle = target_angleID9;
-        motor3508_group.motors[9].target_angle = target_angleID10;
-        motor3508_group.motors[10].target_angle = target_angleID11;
-        motor3508_group.motors[11].target_angle = target_angleID12;
-
-        
-        // 5-12
-        for (int i = 5; i < MOTOR_LOGIC_COUNT; i++) {
-            motor3508_group.motors[i].target_speed = 0;
-        }
-        Motor3508_AngleControl();
-        Motor3508_SpeedControl();
+        MotorControl_UpdateID5();
+        MotorControl_UpdateAngleTargets();
+        MotorControl_Run3508Control();
 
         vTaskDelayUntil(&xLastWakeTime, xFrequency);
     }
@@ -805,6 +896,8 @@ void MotorControlTaskFunction(void *argument) {
   */
 void PressureSensorTaskFunction(void *argument)
 {
+    (void)argument;
+
     // 这里如果传感器需要初始化，可以调用一次 MX_I2C1_Init(); 
     // 但通常已经在 main.c 初始化过了
 
@@ -842,10 +935,13 @@ void PressureSensorTaskFunction(void *argument)
 void MyActDamiaoZeroTaskFunction(void *argument)
 {
     int16_t ch8_last = RC_Receive_ch(8);
+    int16_t ch8_now = ch8_last;
+
+    (void)argument;
 
     for (;;)
     {
-        int16_t ch8_now = RC_Receive_ch(8);
+        ch8_now = RC_Receive_ch(8);
 
         if ((ch8_last != 3) && (ch8_now == 3))
         {
@@ -883,7 +979,7 @@ void DMid6MyActInitTaskFunction(void *argument)
     /* 上电后等待通信稳定，再触发一次三电机零点保持任务 */
     osDelay(DMID6_MYACT_INIT_DELAY_MS);
     AutoControl_RunID6AndMyActToTarget(
-        0,                      // ID6 target ecd
+        0,                      // ID6吸盘升降电机目标 total_ecd
         0,                      // MYACT target cdeg
         (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED,
         1U,                     // enable DAMIAO
@@ -904,6 +1000,8 @@ void DMid6MyActInitTaskFunction(void *argument)
  */
 void SystemMonitorTaskFunction(void *argument)
 {
+    (void)argument;
+
 	/////////////////////////
 //	 printf("=== 系统启动 CAN 状态 ===\n");
 //    Simple_CAN_Check();
@@ -953,11 +1051,11 @@ void SystemMonitorTaskFunction(void *argument)
         //       myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
 
         //       if (myact_angle_valid != 0U) {
-        //           printf("ID6 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
+        //           printf("ID6吸盘升降电机 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
         //                  (long)motor3508_group.motors[5].total_ecd,
         //                  (long)myact_angle_cdeg);
         //       } else {
-        //           printf("ID6 total_ecd:%ld | MYACT angle:NA\r\n",
+        //           printf("ID6吸盘升降电机 total_ecd:%ld | MYACT angle:NA\r\n",
         //                  (long)motor3508_group.motors[5].total_ecd);
         //       }
         //   }

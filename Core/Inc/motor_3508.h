@@ -21,9 +21,9 @@ typedef enum {
     MOTOR_LOGIC_2,      // CAN1, 物理ID=2
     MOTOR_LOGIC_3,      // CAN1, 物理ID=3
     MOTOR_LOGIC_4,      // CAN1, 物理ID=4
-    MOTOR_LOGIC_5,      // CAN1, 物理ID=5
-    MOTOR_LOGIC_6,      // CAN1, 物理ID=6
-    MOTOR_LOGIC_7,      // CAN2, 物理ID=1  <-- 映射
+    MOTOR_LOGIC_5,      // CAN1, 物理ID=5，ID5小轮电机
+    MOTOR_LOGIC_6,      // CAN1, 物理ID=6，ID6吸盘升降电机
+    MOTOR_LOGIC_7,      // CAN2, 物理ID=1，逻辑ID7武器头夹爪抬升电机  <-- 映射
     MOTOR_LOGIC_8,      // CAN2, 物理ID=2  <-- 映射
     MOTOR_LOGIC_9,      // CAN2, 物理ID=3  <-- 映射
     MOTOR_LOGIC_10,     // CAN2, 物理ID=4  <-- 映射
@@ -45,10 +45,10 @@ static const Motor_ID_Mapping motor_id_map[MOTOR_LOGIC_COUNT] = {
     {&hcan1, 2},  // MOTOR_LOGIC_2
     {&hcan1, 3},  // MOTOR_LOGIC_3
     {&hcan1, 4},  // MOTOR_LOGIC_4
-    {&hcan1, 5},  // MOTOR_LOGIC_5
-    {&hcan1, 6},  // MOTOR_LOGIC_6
+    {&hcan1, 5},  // MOTOR_LOGIC_5，ID5小轮电机
+    {&hcan1, 6},  // MOTOR_LOGIC_6，ID6吸盘升降电机
     // CAN2 电机 (物理ID 1-6 映射到逻辑ID 7-12)
-    {&hcan2, 1},  // MOTOR_LOGIC_7
+    {&hcan2, 1},  // MOTOR_LOGIC_7，ID7武器头夹爪抬升电机
     {&hcan2, 2},  // MOTOR_LOGIC_8
     {&hcan2, 3},  // MOTOR_LOGIC_9
     {&hcan2, 4},  // MOTOR_LOGIC_10

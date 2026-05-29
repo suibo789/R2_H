@@ -9,50 +9,50 @@
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
 #define AUTO_HEIGHT_END_MM          150U      /* 高度下阈值（mm） */
-#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 负向半速 */
+#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5小轮电机负向半速 */
 #define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)置位后等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       450       /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U      /* 反向刹车脉冲时间(ms) */
-#define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6 到位误差阈值(ecd) */
+#define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6吸盘升降电机到位误差阈值(ecd) */
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
     
-#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 8900     /* 夹取高处方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   110U      /* 夹取高处方块：脉塔速度 */
 #define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
 #define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取高处方块：达妙目标位置 */
 #define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
 
-#define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 8900     /* 夹取低处方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_LOW_MYACT_MAX_SPEED   110U      /* 夹取低处方块：脉塔速度 */
 #define AUTO_CUBE_LOW_DAMIAO_CAN_ID     0x01U    /* 夹取低处方块：达妙 CAN ID */
 #define AUTO_CUBE_LOW_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取低处方块：达妙目标位置 */
 #define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  2.5f     /* 夹取低处方块：达妙速度 */
 
-#define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6 目标(total_ecd) */
+#define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_PUT_MYACT_TARGET_CDEG 0     /* 放置方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_PUT_MYACT_MAX_SPEED   110U      /* 放置方块：脉塔速度 */
 #define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
 #define AUTO_CUBE_PUT_DAMIAO_TARGET_POS (DAMIAO_ZERO_TARGET_ANGLE + 3.14f) /* 放置方块：达妙目标位置 */
 #define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  2.5f     /* 放置方块：达妙速度 */
 
-#define AUTO_CUBE_TRAN_ID6_TARGET_ECD   (234000) /* 过渡姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_TRAN_ID6_TARGET_ECD   (234000) /* 过渡姿态：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_TRAN_MYACT_TARGET_CDEG 0     /* 过渡姿态：脉塔目标(0.01°) */
 #define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   110U      /* 过渡姿态：脉塔速度 */
 #define AUTO_CUBE_TRAN_DAMIAO_CAN_ID     0x01U    /* 过渡姿态：达妙 CAN ID */
 #define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 过渡姿态：达妙目标位置 */
 #define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.25f     /* 过渡姿态：达妙速度 */
 
-#define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_ZERO_MYACT_TARGET_CDEG 0     /* 初始姿态：脉塔目标(0.01°) */
 #define AUTO_CUBE_ZERO_MYACT_MAX_SPEED   110U      /* 初始姿态：脉塔速度 */
 #define AUTO_CUBE_ZERO_DAMIAO_CAN_ID     0x01U    /* 初始姿态：达妙 CAN ID */
 #define AUTO_CUBE_ZERO_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 初始姿态：达妙目标位置 */
 #define AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED  3.6f     /* 初始姿态：达妙速度 */
 
-#define AUTO_CUBE_PUTMID_ID6_TARGET_ECD   (355000) /* 放中间方块姿态：ID6 目标(total_ecd) */
+#define AUTO_CUBE_PUTMID_ID6_TARGET_ECD   (355000) /* 放中间方块姿态：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG 0     /* 放中间方块姿态：脉塔目标(0.01°) */
 #define AUTO_CUBE_PUTMID_MYACT_MAX_SPEED   110U      /* 放中间方块姿态：脉塔速度 */
 #define AUTO_CUBE_PUTMID_DAMIAO_CAN_ID     0x01U    /* 放中间方块姿态：达妙 CAN ID */
@@ -212,9 +212,9 @@ void AutoControl_ChannelEdgeDetect_Reset(uint8_t ch_id)
 /*
  * @brief 自动抬升动作：
  *        1) 将上下楼梯气缸(PF0)置 1
- *        2) 让 ID5 以负向半速运行
+ *        2) 让 ID5小轮电机以负向半速运行
  *        3) 等待 tinyf6_distance 从起始阈值下降到结束阈值
- *        4) 将上下楼梯气缸(PF0)置 0，并停止 ID5
+ *        4) 将上下楼梯气缸(PF0)置 0，并停止 ID5小轮电机
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
 {
@@ -235,8 +235,8 @@ void AutoControl_RunLiftUntilHeightDrop(void)
  * @brief 自动下楼动作：
  *        1) 等待红外高度小于 75mm
  *        2) 麦轮底盘给 1/10 满值负值倒退（ID1~ID4）
- *        3) 检测到红外测距大于 250mm 后，打开上下楼梯气缸(PF0)，ID5 半速正转
- *        4) 满足某个条件后，关闭上下楼梯气缸(PF0)并停止小轮与底盘
+ *        3) 检测到红外测距大于 250mm 后，打开上下楼梯气缸(PF0)，ID5小轮电机半速正转
+ *        4) 满足某个条件后，关闭上下楼梯气缸(PF0)并停止 ID5小轮电机与底盘
  */
 void AutoControl_RunDownstairs(void)
 {
@@ -247,8 +247,8 @@ void AutoControl_RunDownstairs(void)
     s_down_state = AUTO_DOWN_WAIT_LOW;
 }
 
-/* 新任务：同步将 ID6、脉塔与达妙电机移动到指定目标
- * id6_target_ecd: 3508 ID6 的目标总 ECD
+/* 新任务：同步将 ID6吸盘升降电机、脉塔与达妙电机移动到指定目标
+ * id6_target_ecd: 3508 ID6吸盘升降电机的目标总 ECD
  * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
  * myact_max_speed: 脉塔最大速度限制（设备单位）
  * damiao_enable: 达妙控制使能（0=不控制，1=控制）
@@ -389,7 +389,7 @@ void AutoControl_AbortAll(void)
 void AutoControl_Process(void)
 {
     const int16_t chassis_back_speed = -500; /* 5000 的 1/10 负值 */
-    const int16_t id5_half_pos_speed = 1150; /* 下楼 ID5 小轮速度*/
+    const int16_t id5_half_pos_speed = 1150; /* 下楼 ID5小轮电机速度 */
     uint32_t now = HAL_GetTick();
     s_chassis_speed_cmd_active = 0U;
     s_chassis_speed_cmd = 0;
@@ -400,7 +400,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_LIFT_WAIT_SETTLE:
-            /* 建立时间内持续保持 ID5 停止，避免被主循环其他逻辑改写 */
+            /* 建立时间内持续保持 ID5小轮电机停止，避免被主循环其他逻辑改写 */
             motor3508_group.motors[4].target_speed = 0;
             if ((uint32_t)(now - s_lift_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
@@ -412,7 +412,7 @@ void AutoControl_Process(void)
         case AUTO_LIFT_WAIT_DROP:
         {
             uint16_t height_mm = tinyf6_distance;
-            /* 上楼流程执行期间，每周期持续写入 ID5 自动速度 */
+            /* 上楼流程执行期间，每周期持续写入 ID5小轮电机自动速度 */
             motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
             if (s_lift_started_drop_detect == 0U)
             {
@@ -471,7 +471,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_WAIT_STOP:
-            /* 等待停止条件期间，持续保持“底盘倒退 + ID5 正向半速” */
+            /* 等待停止条件期间，持续保持“底盘倒退 + ID5小轮电机正向半速” */
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
@@ -507,7 +507,7 @@ void AutoControl_Process(void)
         uint8_t id6_done;
         uint8_t myact_done;
 
-        /* 1) 持续写入 ID6 位置环目标（total_ecd -> 角度） */
+        /* 1) 持续写入 ID6吸盘升降电机位置环目标（total_ecd -> 角度） */
         motor3508_group.motors[5].target_angle =
             (int32_t)(s_sync_task.id6_target_ecd * 360.0f / ENCODER_MAX);
 
