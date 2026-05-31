@@ -57,7 +57,6 @@ typedef enum {
 typedef struct {
     uint8_t cube_lift_ref_inited;           // ID6吸盘升降电机方块模式参考角是否已锁定
     uint8_t weapon_ref_inited;              // ID7武器头夹爪抬升电机参考角是否已锁定
-    uint8_t ch6_downstairs_trigger_latched; // ch6=3 时自动下楼只触发一次
     uint8_t ch7_sync_trigger_latched;       // ch7=3 时姿态同步只触发一次
     uint8_t chassis_hold_ref_inited;        // ch5=1,ch6=2 时底盘锁角参考是否已锁定
     RC_InputSource_t last_input_source;     // 上一周期输入源
@@ -394,7 +393,6 @@ static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSou
     if (input_source != state->last_input_source) {
         AutoControl_ChannelEdgeDetect_Reset(4U);
         AutoControl_ChannelEdgeDetect_Reset(7U);
-        state->ch6_downstairs_trigger_latched = 0U;
         state->ch7_sync_trigger_latched = 0U;
         state->chassis_hold_ref_inited = 0U;
 
@@ -495,7 +493,7 @@ static uint8_t MotorControl_RunModeActions(MotorControlState *state)
 
 /*
  * 执行升降模式逻辑。
- * ch7 上升沿触发自动上楼；ch6=3 触发一次自动下楼；ch6=2 使能底盘四轮锁角。
+ * ch6=1 且 ch7 上升沿触发自动上楼；ch6=3 且 ch7 上升沿触发自动下楼；ch6=2 使能底盘四轮锁角。
  */
 static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
 {
@@ -508,14 +506,11 @@ static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
     state->weapon_ref_inited = 0U;
 
     if (ch7_edge == AUTO_EDGE_RISING) {
-        AutoControl_RunLiftUntilHeightDrop();
-    }
-
-    if ((ch6_val == 3) && (state->ch6_downstairs_trigger_latched == 0U)) {
-        state->ch6_downstairs_trigger_latched = 1U;
-        AutoControl_RunDownstairs();
-    } else if (ch6_val != 3) {
-        state->ch6_downstairs_trigger_latched = 0U;
+        if (ch6_val == 1) {
+            AutoControl_RunLiftUntilHeightDrop();
+        } else if (ch6_val == 3) {
+            AutoControl_RunDownstairs();
+        }
     }
 
     return chassis_hold_enable;
