@@ -17,11 +17,11 @@
 #define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
 #define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
     
-#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (674021) /* 夹取高处方块：ID6吸盘升降电机目标(total_ecd) */
+#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (554021) /* 夹取高处方块：ID6吸盘升降电机目标(total_ecd) */
 #define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 8900     /* 夹取高处方块：脉塔目标(0.01°) */
 #define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   110U      /* 夹取高处方块：脉塔速度 */
 #define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
-#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取高处方块：达妙目标位置 */
+#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS (DAMIAO_ZERO_TARGET_ANGLE + 1.60) /* 夹取高处方块：达妙目标位置 */
 #define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
 
 #define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6吸盘升降电机目标(total_ecd) */

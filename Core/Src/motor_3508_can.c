@@ -49,11 +49,19 @@ static DMIMU_CAN_State_t g_dmimu = {0};
 
 typedef struct {
     int32_t angle_cdeg;      // 多圈角度，单位0.01°
+    int16_t torque_current;  // 0x9C 转矩电流原始值，协议单位通常为0.01A
+    int16_t speed_dps;       // 0x9C 回包速度
+    uint16_t encoder;        // 0x9C 回包编码器
     uint8_t has_angle;       // 是否收到过有效角度回包
-    uint32_t last_update_ms; // 最近一次更新时间戳
+    uint8_t has_status2;     // 是否收到过有效0x9C状态2回包
+    uint32_t last_update_ms; // 最近一次角度更新时间戳
+    uint32_t status2_update_ms;
 } MYACTUATOR_CAN_State_t;
 
 static MYACTUATOR_CAN_State_t g_myactuator = {0};
+
+static void CAN2_Send_MYACTUATOR_SimpleCmd(uint8_t cmd);
+
 
 static float DMIMU_UintToFloat(uint32_t x_int, float x_min, float x_max, uint8_t bits)
 {
@@ -158,6 +166,7 @@ static void DMIMU_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, const
     }
 }
 
+
 /**
  * @brief  解析脉塔电机 0x92 回包（读取多圈绝对角度）
  * @param  hcan: 当前接收CAN句柄
@@ -174,25 +183,47 @@ static void MYACTUATOR_CAN_ParseFrame(CAN_HandleTypeDef *hcan, uint32_t std_id, 
     if (dlc < 8U) {
         return;
     }
-    if (data[0] != 0x92U) {
-        return;
-    }
-    if ((data[1] != 0x00U) || (data[2] != 0x00U) || (data[3] != 0x00U)) {
-        return;
-    }
     if ((std_id == 0x200U) || (std_id == 0x1FFU)) {
         return;
     }
 
-    g_myactuator.angle_cdeg = (int32_t)(
-        ((uint32_t)data[4]) |
-        ((uint32_t)data[5] << 8) |
-        ((uint32_t)data[6] << 16) |
-        ((uint32_t)data[7] << 24)
-    );
-    g_myactuator.has_angle = 1U;
-    g_myactuator.last_update_ms = HAL_GetTick();
+    if (data[0] == 0x92U) {
+        if ((data[1] != 0x00U) || (data[2] != 0x00U) || (data[3] != 0x00U)) {
+            return;
+        }
+
+        g_myactuator.angle_cdeg = (int32_t)(
+            ((uint32_t)data[4]) |
+            ((uint32_t)data[5] << 8) |
+            ((uint32_t)data[6] << 16) |
+            ((uint32_t)data[7] << 24)
+        );
+        g_myactuator.has_angle = 1U;
+        g_myactuator.last_update_ms = HAL_GetTick();
+    } else if (data[0] == 0x9CU) {
+        g_myactuator.torque_current = (int16_t)(((uint16_t)data[3] << 8) | data[2]);
+        g_myactuator.speed_dps = (int16_t)(((uint16_t)data[5] << 8) | data[4]);
+        g_myactuator.encoder = (uint16_t)(((uint16_t)data[7] << 8) | data[6]);
+        g_myactuator.has_status2 = 1U;
+        g_myactuator.status2_update_ms = HAL_GetTick();
+    }
 }
+void CAN2_Send_MYACTUATOR_ReadMotorStatus2Cmd(void)
+{
+    CAN2_Send_MYACTUATOR_SimpleCmd(0x9C);
+}
+
+uint8_t CAN2_Get_MYACTUATOR_TorqueCurrent(int16_t *torque_current)
+{
+    if (g_myactuator.has_status2 == 0U) {
+        return 0U;
+    }
+    if (torque_current != NULL) {
+        *torque_current = g_myactuator.torque_current;
+    }
+    return 1U;
+}
+
 /**
  * @brief  3508电机CAN初始化（配置波特率1Mbps，标准帧，滤波器）
  * @note   需在CubeMX中开启CAN1时钟，或手动使能

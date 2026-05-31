@@ -1016,16 +1016,24 @@ void SystemMonitorTaskFunction(void *argument)
 
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
 	    {
-            printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
-                   (int)motor3508_group.motors[0].target_speed,
-                   (int)motor3508_group.motors[1].target_speed,
-                   (int)motor3508_group.motors[2].target_speed,
-                   (int)motor3508_group.motors[3].target_speed,
-                   (int)motor3508_group.motors[0].speed,
-                   (int)motor3508_group.motors[1].speed,
-                   (int)motor3508_group.motors[2].speed,
-                   (int)motor3508_group.motors[3].speed);
+            // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+            //        (int)motor3508_group.motors[0].target_speed,
+            //        (int)motor3508_group.motors[1].target_speed,
+            //        (int)motor3508_group.motors[2].target_speed,
+            //        (int)motor3508_group.motors[3].target_speed,
+            //        (int)motor3508_group.motors[0].speed,
+            //        (int)motor3508_group.motors[1].speed,
+            //        (int)motor3508_group.motors[2].speed,
+            //        (int)motor3508_group.motors[3].speed);
+                
+                int16_t myact_torque_current = 0;
 
+                CAN2_Send_MYACTUATOR_ReadMotorStatus2Cmd();
+                if (CAN2_Get_MYACTUATOR_TorqueCurrent(&myact_torque_current) != 0U) {
+                    printf("myact_i:%f\r\n", ((float)myact_torque_current)*0.01*1.9);
+                } else {
+                    printf("myact_i:NA\r\n");
+                }
             // uint32_t now_ms = HAL_GetTick();
             // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
             //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
