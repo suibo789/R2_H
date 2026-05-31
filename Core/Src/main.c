@@ -35,6 +35,7 @@
 #include "rc.h"
 #include "motor_3508.h"
 #include "W5500_USER.h"  // 添加W5500头文件
+#include "comm_can.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -105,6 +106,7 @@ int main(void)
   MX_USART6_UART_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();  // 初始化CAN2
+  CommCan_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
 //

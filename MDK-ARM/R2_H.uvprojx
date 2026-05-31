@@ -449,6 +449,11 @@
               <FilePath>..\Core\Src\motor_3508_can.c</FilePath>
             </File>
             <File>
+              <FileName>comm_can.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Src\comm_can.c</FilePath>
+            </File>
+            <File>
               <FileName>motor_3508_pid.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Core\Src\motor_3508_pid.c</FilePath>

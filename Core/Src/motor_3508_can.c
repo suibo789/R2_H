@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <can.h>
 #include "cmsis_os.h"
+#include "comm_can.h"
 
 // 全局变量定义
 Motor3508_GroupTypeDef motor3508_group = {0};  // 初始化电机集合
@@ -244,6 +245,8 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
         }
         // 解析脉塔电机回包（0x92 读取多圈绝对角度）
         MYACTUATOR_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
+        // 解析 4305 comm_can 移植模块回包
+        CommCan_ParseRxFrame(hcan, &rx_header, rx_data);
         // IMU回包与3508共用同一接收回调：按绑定的hcan和mst_id过滤
         DMIMU_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
     }

@@ -44,6 +44,7 @@
 #include "i2C.h"
 #include "IMU_PID.h"
 #include <math.h>
+#include "comm_can.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -78,6 +79,7 @@ typedef struct {
 #define DAMIAO_MOTOR_CAN_ID            0x01U     // 达妙电机 CAN 标准帧 ID
 #define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
 #define DMID6_MYACT_INIT_DELAY_MS      500U      // 上电后延迟触发 ID6吸盘升降电机/脉塔/达妙零点保持(ms)
+#define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
 #define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
 #define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
 #define MONITOR_TASK_PERIOD_MS         20U       // 监控打印任务周期(ms)
@@ -146,7 +148,6 @@ volatile int32_t g_current_pressure = 0;
 volatile int16_t g_current_temperature = 0;
 SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
 static const int8_t CHASSIS_MOTOR_DIR[CHASSIS_MOTOR_COUNT] = {-1, -1, 1, 1}; // 底盘电机方向修正[左前,右前,左后,右后]
-
 /* USER CODE END Variables */
 
 /* Definitions for MotorControlTask */
@@ -195,6 +196,13 @@ const osThreadAttr_t DMid6MyActInitTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
+
+osThreadId_t Motor4305ZeroTaskHandle;
+const osThreadAttr_t Motor4305ZeroTask_attributes = {
+  .name = "Motor4305Zero",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 static void MotorControl_ResetPidState(PID_HandleTypeDef *pid);
@@ -223,6 +231,7 @@ void SystemMonitorTaskFunction(void *argument);
 void PressureSensorTaskFunction(void *argument); 
 void MyActDamiaoZeroTaskFunction(void *argument);
 void DMid6MyActInitTaskFunction(void *argument);
+void Motor4305ZeroTaskFunction(void *argument);
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /**
@@ -277,6 +286,9 @@ void MX_FREERTOS_Init(void) {
   /* 使能手动零点设置任务：ch8 上升到 3 时写入脉塔/达妙当前位置零点。 */
 //   MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
     MyActDamiaoZeroTaskHandle = NULL;
+
+  /* 4305 手动零点设置任务：ch8 上升到 3 时写当前位置为零点。 */
+  Motor4305ZeroTaskHandle = osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -988,6 +1000,25 @@ void DMid6MyActInitTaskFunction(void *argument)
     );
     osThreadExit();
 }
+
+void Motor4305ZeroTaskFunction(void *argument)
+{
+    int16_t ch8_last = RC_Receive_ch(8);
+    int16_t ch8_now = ch8_last;
+
+    (void)argument;
+
+    for (;;) {
+        ch8_now = RC_Receive_ch(8);
+
+        if ((ch8_last != 3) && (ch8_now == 3)) {
+            CommCan_SetZeroByCurrentRawAngle(MOTOR4305_CAN_ID);
+        }
+
+        ch8_last = ch8_now;
+        osDelay(20);
+    }
+}
 /* USER CODE END Application */
 
 /*
@@ -1008,7 +1039,6 @@ void SystemMonitorTaskFunction(void *argument)
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
-
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
 	    {
             // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
@@ -1023,12 +1053,12 @@ void SystemMonitorTaskFunction(void *argument)
                 
                 int16_t myact_torque_current = 0;
 
-                CAN2_Send_MYACTUATOR_ReadMotorStatus2Cmd();
-                if (CAN2_Get_MYACTUATOR_TorqueCurrent(&myact_torque_current) != 0U) {
-                    printf("myact_i:%f\r\n", ((float)myact_torque_current)*0.01*1.9);
-                } else {
-                    printf("myact_i:NA\r\n");
-                }
+                // CAN2_Send_MYACTUATOR_ReadMotorStatus2Cmd();
+                // if (CAN2_Get_MYACTUATOR_TorqueCurrent(&myact_torque_current) != 0U) {
+                //     printf("myact_i:%f\r\n", ((float)myact_torque_current)*0.01*1.9);
+                // } else {
+                //     printf("myact_i:NA\r\n");
+                // }
             // uint32_t now_ms = HAL_GetTick();
             // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
             //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
