@@ -13,6 +13,7 @@
 #define KD_MAX                  5.0f
 #define POSITION_COUNTS_PER_REV 16384.0f
 #define DEGREES_PER_REV         360.0f
+#define COMM_CAN_TX_TIMEOUT_MS  1U
 
 float pos_max = POS_MAX_Default;
 float vel_max = VEL_MAX_DEFAULT;
@@ -27,6 +28,7 @@ static void _Transmit(CAN_HandleTypeDef *canHandle,
                       uint8_t cmd_id,
                       uint8_t data_size,
                       uint8_t *data);
+static uint8_t _WaitTxMailboxFree(CAN_HandleTypeDef *canHandle);
 
 int float_to_uint(float x, float x_min, float x_max, int bits)
 {
@@ -68,6 +70,17 @@ void CommCan_Init(void)
     HAL_CAN_ActivateNotification(CAN_POINTER_COMM, CAN_IT_RX_FIFO0_MSG_PENDING);
 }
 
+static uint8_t _WaitTxMailboxFree(CAN_HandleTypeDef *canHandle)
+{
+    uint32_t start_tick = HAL_GetTick();
+
+    while ((HAL_CAN_GetTxMailboxesFreeLevel(canHandle) == 0U) &&
+           ((uint32_t)(HAL_GetTick() - start_tick) < COMM_CAN_TX_TIMEOUT_MS)) {
+    }
+
+    return (HAL_CAN_GetTxMailboxesFreeLevel(canHandle) != 0U);
+}
+
 static void _Transmit(CAN_HandleTypeDef *canHandle, uint16_t dev_id, uint8_t cmd_id, uint8_t data_size, uint8_t *data)
 {
     CAN_TxHeaderTypeDef CAN_Header;
@@ -99,12 +112,10 @@ static void _Transmit(CAN_HandleTypeDef *canHandle, uint16_t dev_id, uint8_t cmd
         CAN_Header.DLC = (data_size + 1);
         CAN_Header.TransmitGlobalTime = DISABLE;
 
-        if (HAL_CAN_GetTxMailboxesFreeLevel(canHandle) == 0U) {
-            (void)HAL_CAN_AbortTxRequest(canHandle,
-                                         CAN_TX_MAILBOX0 |
-                                         CAN_TX_MAILBOX1 |
-                                         CAN_TX_MAILBOX2);
+        if (_WaitTxMailboxFree(canHandle) == 0U) {
+            return;
         }
+
         (void)HAL_CAN_AddTxMessage(canHandle, &CAN_Header, canTxBuf, &canTxMailbox);
     }
 }
@@ -320,6 +331,10 @@ void CommCan_MotorRunCtrlMode_Control(uint32_t dev_addr,
     CAN_Header.RTR = CAN_RTR_DATA;
     CAN_Header.DLC = sizeof(tmp_buf);
     CAN_Header.TransmitGlobalTime = DISABLE;
+
+    if (_WaitTxMailboxFree(CAN_POINTER_COMM) == 0U) {
+        return;
+    }
 
     (void)HAL_CAN_AddTxMessage(CAN_POINTER_COMM, &CAN_Header, tmp_buf, &canTxMailbox);
 }

@@ -15,15 +15,7 @@
   *
   ******************************************************************************
   */
-  
-  
-  
-  //黄佳阳
-  
-  
- // -691472    -674021
-  
-  
+
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "FreeRTOS.h"
@@ -288,7 +280,7 @@ void MX_FREERTOS_Init(void) {
     MyActDamiaoZeroTaskHandle = NULL;
 
   /* 4305 手动零点设置任务：ch8 上升到 3 时写当前位置为零点。 */
-  Motor4305ZeroTaskHandle = osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
+  Motor4305ZeroTaskHandle = NULL;// osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -578,8 +570,10 @@ static void MotorControl_RunWeaponMode(MotorControlState *state)
 
     if (ch1_val > 0) {
         target_angleID7 = ID7_TARGET_ECD_Y;
+        CommCan_SetAbsPosition_Degree(0x03,96,90);
     } else if (ch1_val < 0) {
         target_angleID7 = ID7_TARGET_ECD_X;
+        CommCan_SetAbsPosition_Degree(0x03,6,90);
     }
 }
 
@@ -1011,7 +1005,7 @@ void Motor4305ZeroTaskFunction(void *argument)
     for (;;) {
         ch8_now = RC_Receive_ch(8);
 
-        if ((ch8_last != 3) && (ch8_now == 3)) {
+        if (ch8_now == 3) {
             CommCan_SetZeroByCurrentRawAngle(MOTOR4305_CAN_ID);
         }
 
@@ -1030,6 +1024,8 @@ void Motor4305ZeroTaskFunction(void *argument)
  */
 void SystemMonitorTaskFunction(void *argument)
 {
+    uint8_t motor4305_send_count = 0U;
+
     (void)argument;
 
 	/////////////////////////
@@ -1039,6 +1035,8 @@ void SystemMonitorTaskFunction(void *argument)
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
+
+
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
 	    {
             // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
@@ -1059,25 +1057,25 @@ void SystemMonitorTaskFunction(void *argument)
                 // } else {
                 //     printf("myact_i:NA\r\n");
                 // }
-            // uint32_t now_ms = HAL_GetTick();
-            // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
-            //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            // uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
-            //                       ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            // int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
-            // int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
-            // const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
-            //                         "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
-            //                         "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
+            uint32_t now_ms = HAL_GetTick();
+            uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
+                                  ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+            uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
+                                  ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+            int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
+            int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
+            const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
+                                    "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
+                                    "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
 
-            // printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
-            //        (int)ir3_mm, (int)ir6_mm,
-            //        (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
-            //        (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-            //        (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
-            //        (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-            //        (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
-            //        net_state);
+            printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
+                   (int)ir3_mm, (int)ir6_mm,
+                   (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
+                   (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+                   (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
+                   (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+                   (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
+                   net_state);
 
         }
         //   {

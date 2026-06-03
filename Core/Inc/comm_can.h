@@ -71,7 +71,7 @@ typedef struct
     int32_t IqCurrentValue;
     int32_t RealtimeVelocity;
     uint8_t SysFault;
-    uint8_t offset_angle;
+    uint16_t offset_angle;
     uint32_t pos_outlimit;
     uint32_t pos_vel_maxiq;
     uint32_t iqslope;
