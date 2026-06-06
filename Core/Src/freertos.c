@@ -63,12 +63,10 @@ typedef struct {
 
 /* 私有宏定义 ----------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define MOTOR6_CUBE_ANGLE_STEP         6         // 方块模式下 ID6吸盘升降电机每周期目标角增量(停用)
-#define MYACTUATOR_WEAPON_ANGLE_STEP   40        // 脉塔 A4 每 10ms 目标角增量(0.01度)
-#define MYACTUATOR_WEAPON_MAX_SPEED    60        // 脉塔 A4 绝对位置指令最大速度(dps)
 #define DAMIAO01_MOTOR_CAN_ID          0x01U     // 吸盘旋转达妙电机 CAN 标准帧 ID
 #define DAMIAO02_MOTOR_CAN_ID          0x02U     // 机械臂前后旋转达妙电机 CAN 标准帧 ID
 #define DAMIAO03_MOTOR_CAN_ID          0x03U     // 机械臂升降达妙电机 CAN 标准帧 ID
+
 #define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
 #define DM_INIT_DELAY_MS               500U      // 上电后延迟触发达妙零点保持(ms)
 #define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
@@ -77,9 +75,7 @@ typedef struct {
 #define MONITOR_TASK_PERIOD_MS         20U       // 监控打印任务周期(ms)
 #define NET_CTRL_TIMEOUT_MS            500U      // 上位机网络控制超时阈值(ms)
 #define IR_SENSOR_OFFLINE_TIMEOUT_MS   500U      // 红外传感器离线判断阈值(ms)
-#define DMIMU_CAN_ID                   0x01U     // 发送给 IMU 的命令目标 ID
-#define DMIMU_MST_ID                   0x11U     // IMU 返回给主控的回包 ID
-#define DMIMU_CAN_HANDLE               (&hcan2)  // IMU 使用的 CAN 口句柄
+
 
 #define WHEEL_RADIUS                   0.076f    // 底盘轮子半径(m)
 #define WHEEL_ROT_RADIUS               0.347f    // 底盘旋转半径(m)
@@ -785,8 +781,8 @@ static void MotorControl_UpdateID5(void)
 }
 
 /*
- * ID6 临时按 ID5 的速度环方式工作。
- * 这里直接复用 ID5 当前速度目标；原 ID6 位置同步逻辑暂时不在主控制链中使用。
+ * ID6 按 ID5 的速度环方式工作。
+ * 这里直接复用 ID5 当前速度目标。
  */
 static void MotorControl_UpdateID6AsID5(void)
 {
@@ -796,7 +792,7 @@ static void MotorControl_UpdateID6AsID5(void)
 
 /*
  * 写入剩余 3508 电机的角度目标。
- * ID6 当前改为跟随 ID5 的速度环目标，ID7 已移出角度环任务链，因此这里只维护 ID8~ID12。
+ * ID8~ID12。
  */
 static void MotorControl_UpdateAngleTargets(void)
 {
@@ -810,7 +806,7 @@ static void MotorControl_UpdateAngleTargets(void)
 /*
  * 执行 3508 控制输出。
  * ID6 保留 ID5 同款速度目标；ID7 在 Motor3508_SpeedControl 中强制零输出；
- * ID8~ID12 仍可按角度环生成速度目标。
+ * ID8~ID12 仍按角度环生成速度目标。
  */
 static void MotorControl_Run3508Control(void)
 {
@@ -894,14 +890,11 @@ void PressureSensorTaskFunction(void *argument)
             // 2. 读取压力和温度并更新全局变量
             g_current_pressure = xgzp6847_read_pressure();
             g_current_temperature = xgzp6847_read_temperature();
-          
-            /* 保持静默，系统监控任务统一负责周期打印。 */
             // 3. 可以在这里添加吸盘判定逻辑
-            // 比如：如果压力小于 -60kPa，点亮一个 LED 或设置一个标志位
         }
         else 
         {
-            // 如果通讯失败，打印报错（建议不要刷太快）
+            // 如果通讯失败，打印报错（建议不要刷太快）2.
           
         }
 

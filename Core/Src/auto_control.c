@@ -21,13 +21,12 @@
 
 // 三个达妙电机的单次位置控制参数。
 // 位置单位统一为 rad，速度单位统一为 rad/s。
-// 这里不再保留旧 3508 编码值或旧脉塔角度单位的换算入口。
 #define AUTO_DAMIAO_ENABLE_SETTLE_MS    1U        /* 首次使能后等待 1ms，让 CAN2 邮箱腾出位置再发目标帧 */
 #define AUTO_DAMIAO01_CAN_ID            0x01U     /* 吸盘旋转电机 */
 #define AUTO_DAMIAO02_CAN_ID            0x02U     /* 机械臂前后旋转电机*/
 #define AUTO_DAMIAO03_CAN_ID            0x03U     /* 机械臂升降电机 */
-#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 2.0f  /* 达妙 0x02 默认最大速度(rad/s)，姿态宏可按实机继续细调 */
-#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 5.0f /* 达妙 0x03 默认最大速度(rad/s)，姿态宏可按实机继续细调 */
+#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 2.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
+#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 5.0f /* 达妙 0x03 默认最大速度(rad/s)*/
 
 // 夹取高处方块姿态：三路达妙目标位置与速度。ok
 #define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -15.7f
@@ -69,7 +68,7 @@
 #define AUTO_CUBE_ZERO_DAMIAO01_TARGET_POS   0.0f
 #define AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED    3.6f
 
-// 放中间方块姿态：三路达妙目标位置与速度。
+// 放中间方块姿态：三路达妙目标位置与速度。未完善
 #define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS 0.0f
@@ -120,7 +119,7 @@ static uint8_t AutoControl_EnableDamiaoOnce(uint16_t can_id, uint8_t *enabled_fl
 }
 
 // 立即单次下发三路达妙目标。
-// 达妙进入位置环后会自行保持目标位置，因此这里不再创建后台任务，也不做重复发送或到位判断。
+// 达妙进入位置环后会自行保持目标位置，这里不做重复发送或到位判断。
 static void AutoControl_SendDamiaoTargetsOnce(float damiao03_target_pos,
                                               float damiao03_max_speed,
                                               float damiao02_target_pos,
