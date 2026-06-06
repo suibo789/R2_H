@@ -17,12 +17,12 @@
   */
 
 /* USER CODE END Header */
-/* Includes ------------------------------------------------------------------*/
+/* 头文件 --------------------------------------------------------------------*/
 #include "FreeRTOS.h"
 #include "task.h"
 #include "main.h"
 #include "cmsis_os.h"
-/* Private includes ----------------------------------------------------------*/
+/* 私有头文件 ----------------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include "rc.h"
@@ -39,7 +39,7 @@
 #include "comm_can.h"
 /* USER CODE END Includes */
 
-/* Private typedef -----------------------------------------------------------*/
+/* 私有类型定义 --------------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 typedef enum {
     MODE_LIFT_CONTROL = 1,  // 升降模式
@@ -48,11 +48,10 @@ typedef enum {
 } SystemMode;
 
 typedef struct {
-    uint8_t cube_lift_ref_inited;           // ID6吸盘升降电机方块模式参考角是否已锁定
-    uint8_t weapon_ref_inited;              // ID7武器头夹爪抬升电机参考角是否已锁定
-    uint8_t ch7_sync_trigger_latched;       // ch7=3 时姿态同步只触发一次
-    uint8_t chassis_hold_ref_inited;        // ch5=1,ch6=2 时底盘锁角参考是否已锁定
-    RC_InputSource_t last_input_source;     // 上一周期输入源
+    uint8_t cube_lift_ref_inited;
+    uint8_t ch7_sync_trigger_latched;
+    uint8_t chassis_hold_ref_inited;
+    RC_InputSource_t last_input_source;
 } MotorControlState;
 
 typedef struct {
@@ -62,15 +61,16 @@ typedef struct {
 } ChassisVelocityCmd;
 /* USER CODE END PTD */
 
-/* Private define ------------------------------------------------------------*/
+/* 私有宏定义 ----------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define MOTOR6_CUBE_ANGLE_STEP         6         // 方块模式下 ID6吸盘升降电机每周期目标角增量(停用)
-#define MOTOR7_WEAPON_ANGLE_STEP       50        // 武器模式下 ID7武器头夹爪抬升电机每周期目标角增量(停用)
 #define MYACTUATOR_WEAPON_ANGLE_STEP   40        // 脉塔 A4 每 10ms 目标角增量(0.01度)
 #define MYACTUATOR_WEAPON_MAX_SPEED    60        // 脉塔 A4 绝对位置指令最大速度(dps)
-#define DAMIAO_MOTOR_CAN_ID            0x01U     // 达妙电机 CAN 标准帧 ID
+#define DAMIAO01_MOTOR_CAN_ID          0x01U     // 吸盘旋转达妙电机 CAN 标准帧 ID
+#define DAMIAO02_MOTOR_CAN_ID          0x02U     // 机械臂前后旋转达妙电机 CAN 标准帧 ID
+#define DAMIAO03_MOTOR_CAN_ID          0x03U     // 机械臂升降达妙电机 CAN 标准帧 ID
 #define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
-#define DMID6_MYACT_INIT_DELAY_MS      500U      // 上电后延迟触发 ID6吸盘升降电机/脉塔/达妙零点保持(ms)
+#define DM_INIT_DELAY_MS               500U      // 上电后延迟触发达妙零点保持(ms)
 #define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
 #define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
 #define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
@@ -80,8 +80,6 @@ typedef struct {
 #define DMIMU_CAN_ID                   0x01U     // 发送给 IMU 的命令目标 ID
 #define DMIMU_MST_ID                   0x11U     // IMU 返回给主控的回包 ID
 #define DMIMU_CAN_HANDLE               (&hcan2)  // IMU 使用的 CAN 口句柄
-#define ID7_TARGET_ECD_Y               6000      // ID7武器头夹爪抬升电机对接位 total_ecd 标定值
-#define ID7_TARGET_ECD_X               0         // ID7武器头夹爪抬升电机初始位 total_ecd 标定值
 
 #define WHEEL_RADIUS                   0.076f    // 底盘轮子半径(m)
 #define WHEEL_ROT_RADIUS               0.347f    // 底盘旋转半径(m)
@@ -111,12 +109,12 @@ typedef struct {
 #define YAW_LOCK_VW_MID_LIMIT          0.32f     // 1~5度区间最大修正角速度(rad/s)
 /* USER CODE END PD */
 
-/* Private macro -------------------------------------------------------------*/
+/* 私有宏 --------------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 
 /* USER CODE END PM */
 
-/* Private variables ---------------------------------------------------------*/
+/* 私有变量 ------------------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
 
 
@@ -124,16 +122,15 @@ extern uint8_t usart2_rx_buf[16];
 extern volatile uint8_t usart2_rx_dma_flag;
 extern int16_t target_angle;
 extern UART_HandleTypeDef huart1;
-volatile int32_t target_angleID6 = 0;  // ID6吸盘升降电机目标角
-volatile int32_t target_angleID7 = 0;  // ID7武器头夹爪抬升电机目标角
+volatile int32_t target_angleID6 = 0;
 volatile uint32_t target_angleID8 = 0;
 volatile uint32_t target_angleID9 = 0;
 volatile uint32_t target_angleID10 = 0;
 volatile uint32_t target_angleID11 = 0;
 volatile uint32_t target_angleID12 = 0;
-volatile uint8_t g_myactuator_zeroing_in_progress = 0U;     // 脉塔零点写入进行中标志，1 表示正在执行 Stop/写零点/复位流程
-volatile uint8_t g_myactuator_zero_target_reset_request = 0U; // 脉塔零点写入完成后的目标角复位请求，1 表示控制任务需将目标角清零
-/* 上位机下发的目标航向角（单位：0.01°，即 cdeg）。由 W5500 解析线程更新。 */
+volatile uint8_t g_myactuator_zeroing_in_progress = 0U;     // 达妙零点写入进行中标志，1 表示正在写入 0x01/0x02/0x03 零点
+volatile uint8_t g_myactuator_zero_target_reset_request = 0U; // 达妙零点写入完成后的目标角复位请求，1 表示控制任务需将目标角清零
+/* 上位机下发的目标航向角，单位为 0.01°，由 W5500 解析线程更新。 */
 volatile int16_t g_host_target_yaw_cdeg = 0;
 /* 存储气压和温度的全局变量（方便其他任务调用） */
 volatile int32_t g_current_pressure = 0;
@@ -142,7 +139,7 @@ SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
 static const int8_t CHASSIS_MOTOR_DIR[CHASSIS_MOTOR_COUNT] = {-1, -1, 1, 1}; // 底盘电机方向修正[左前,右前,左后,右后]
 /* USER CODE END Variables */
 
-/* Definitions for MotorControlTask */
+/* 通信任务句柄与属性 */
 osThreadId_t ModeChangeTaskHandle;
 const osThreadAttr_t ModeChangeTask_attributes = {
   .name = "CommTask",
@@ -150,7 +147,7 @@ const osThreadAttr_t ModeChangeTask_attributes = {
   .priority = (osPriority_t) osPriorityNormal,
 };
 
-/* Definitions for SystemMonitorTask */
+/* 电机控制任务句柄与属性 */
 osThreadId_t MotorControlTaskHandle;
 const osThreadAttr_t MotorControlTask_attributes = {
   .name = "ControlTask",
@@ -158,7 +155,7 @@ const osThreadAttr_t MotorControlTask_attributes = {
   .priority = (osPriority_t) osPriorityHigh,
 };
 
-/* Definitions for YourNewTask */
+/* 系统监控任务句柄与属性 */
 osThreadId_t SystemMonitorTaskHandle;
 const osThreadAttr_t SystemMonitorTask_attributes = {
   .name = "MonitorTask",           // 任务名称
@@ -174,7 +171,7 @@ const osThreadAttr_t PressureSensorTask_attributes = {
   .priority = (osPriority_t) osPriorityBelowNormal, // 优先级建议低于电机控制
 };
 
-/* 脉塔+达妙零点设置任务句柄与属性 */
+/* 达妙零点设置任务句柄与属性 */
 osThreadId_t MyActDamiaoZeroTaskHandle;
 const osThreadAttr_t MyActDamiaoZeroTask_attributes = {
   .name = "MyActDamiaoZeroTask",
@@ -182,9 +179,10 @@ const osThreadAttr_t MyActDamiaoZeroTask_attributes = {
   .priority = (osPriority_t) osPriorityLow,
 };
 
-osThreadId_t DMid6MyActInitTaskHandle;
-const osThreadAttr_t DMid6MyActInitTask_attributes = {
-  .name = "DMid6MyActInit",
+/* 达妙上电初始化任务句柄与属性 */
+osThreadId_t DMTaskHandle;
+const osThreadAttr_t DMTask_attributes = {
+  .name = "DMTask",
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
@@ -195,7 +193,7 @@ const osThreadAttr_t Motor4305ZeroTask_attributes = {
   .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
-/* Private function prototypes -----------------------------------------------*/
+/* 私有函数声明 --------------------------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
 static void MotorControl_ResetPidState(PID_HandleTypeDef *pid);
 static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *motor);
@@ -213,6 +211,7 @@ static void Chassis_UpdateMotors(const int16_t target_speed[CHASSIS_MOTOR_COUNT]
                                  uint8_t hold_enable,
                                  MotorControlState *state);
 static void MotorControl_UpdateID5(void);
+static void MotorControl_UpdateID6AsID5(void);
 static void MotorControl_UpdateAngleTargets(void);
 static void MotorControl_Run3508Control(void);
 /* USER CODE END FunctionPrototypes */
@@ -222,15 +221,10 @@ void MotorControlTaskFunction(void *argument);
 void SystemMonitorTaskFunction(void *argument); 
 void PressureSensorTaskFunction(void *argument); 
 void MyActDamiaoZeroTaskFunction(void *argument);
-void DMid6MyActInitTaskFunction(void *argument);
+void DMTaskFunction(void *argument);
 void Motor4305ZeroTaskFunction(void *argument);
-void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
+void MX_FREERTOS_Init(void); /* 满足 MISRA C 2004 规则 8.1 的显式声明 */
 
-/**
-  * @brief  FreeRTOS 初始化函数
-  * @param  None
-  * @retval None
-  */
 /*
  * FreeRTOS 初始化说明：
  * 1) ModeChangeTask      通信/W5500相关处理
@@ -244,59 +238,53 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END Init */
 
   /* USER CODE BEGIN RTOS_MUTEX */
-  /* add mutexes, ... */
+  /* 可在这里添加互斥量 */
   /* USER CODE END RTOS_MUTEX */
 
   /* USER CODE BEGIN RTOS_SEMAPHORES */
-  /* add semaphores, ... */
+  /* 可在这里添加信号量 */
   /* USER CODE END RTOS_SEMAPHORES */
 
   /* USER CODE BEGIN RTOS_TIMERS */
-  /* start timers, add new ones, ... */
+  /* 可在这里启动或添加软件定时器 */
   /* USER CODE END RTOS_TIMERS */
 
   /* USER CODE BEGIN RTOS_QUEUES */
-  /* add queues, ... */
+  /* 可在这里添加消息队列 */
   /* USER CODE END RTOS_QUEUES */
 
-  /* Create the thread(s) */
-  /* creation of ModeChangeTask */
+  /* 创建通信任务 */
   ModeChangeTaskHandle = osThreadNew(ModeChangeTaskFunction, NULL, &ModeChangeTask_attributes);
 
-  /* creation of MotorControlTaskHandle */
+  /* 创建电机控制任务 */
   MotorControlTaskHandle = osThreadNew(MotorControlTaskFunction, NULL, &MotorControlTask_attributes);
   
-  /* creation of SystemMonitorTaskTask */
+  /* 创建系统监控任务 */
   SystemMonitorTaskHandle = osThreadNew(SystemMonitorTaskFunction, NULL, &SystemMonitorTask_attributes);
   
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
-  /* 临时关闭上电自动零点保持任务，方便手动设置脉塔/达妙零点。 */
-//   DMid6MyActInitTaskHandle = NULL;
-  DMid6MyActInitTaskHandle = osThreadNew(DMid6MyActInitTaskFunction, NULL, &DMid6MyActInitTask_attributes);
+  /* 达妙上电自动零点保持任务 */
+  DMTaskHandle = NULL;
+//   DMTaskHandle = osThreadNew(DMTaskFunction, NULL, &DMTask_attributes);
 
-  /* 使能手动零点设置任务：ch8 上升到 3 时写入脉塔/达妙当前位置零点。 */
-//   MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
-    MyActDamiaoZeroTaskHandle = NULL;
+  /* 使能手动零点设置任务：ch8 上升到 3 时写入达妙 0x01/0x02/0x03 当前位置零点。 */
+  MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
+    // MyActDamiaoZeroTaskHandle = NULL;
 
   /* 4305 手动零点设置任务：ch8 上升到 3 时写当前位置为零点。 */
   Motor4305ZeroTaskHandle = NULL;// osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
-  /* add threads, ... */
+  /* 可在这里添加其它线程 */
   /* USER CODE END RTOS_THREADS */
 
   /* USER CODE BEGIN RTOS_EVENTS */
-  /* add events, ... */
+  /* 可在这里添加事件 */
   /* USER CODE END RTOS_EVENTS */
 
 }
-//174   1811
+
 /* USER CODE BEGIN ModeChangeTaskFunction */
-/**
-  * @brief  通信线程入口函数（ModeChangeTask）
-  * @param  argument: 未使用
-  * @retval None
-  */
 /* USER CODE END Header_ModeChangeTaskFunction */
 /*
  * 通信任务线程（CommTask）
@@ -324,9 +312,11 @@ void ModeChangeTaskFunction(void *argument) {
             }
 
             if (S0_State == (S_INIT | S_CONN)) {
-                /* Dual-trigger receive path:
-                   1) interrupt flag (S_RECEIVE)
-                   2) polling RX pending bytes (for missing/late interrupt cases) */
+                /*
+                 * 双触发接收路径：
+                 * 1) 中断标志 S_RECEIVE；
+                 * 2) 轮询接收缓存字节数，用于兜底处理漏中断或迟到中断。
+                 */
                 rx_pending = Read_W5500_SOCK_2Byte(0, Sn_RX_RSR);
             }
 
@@ -350,10 +340,6 @@ void ModeChangeTaskFunction(void *argument) {
 }
 
 /* USER CODE BEGIN MotorControlTaskFunction */
-/**
-  * @brief  电机控制任务辅助函数
-  * @note   按输入源、模式动作、底盘计算、3508输出拆分主循环。
-  */
 /* USER CODE END Header_MotorControlTaskFunction */
 /*
  * 清空单个 PID 的积分项和三次误差缓存。
@@ -373,7 +359,7 @@ static void MotorControl_ResetPidState(PID_HandleTypeDef *pid)
 
 /*
  * 将 3508 累计编码器值换算成多圈机械角度。
- * 返回单位为“度”，供 3508 角度环 target_angle/feedback 使用。
+ * 返回单位为“度”，供 3508 角度环的目标角和反馈角使用。
  */
 static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *motor)
 {
@@ -488,7 +474,6 @@ static uint8_t MotorControl_RunModeActions(MotorControlState *state)
         MotorControl_RunWeaponMode(state);
     } else {
         state->cube_lift_ref_inited = 0U;
-        state->weapon_ref_inited = 0U;
         state->ch7_sync_trigger_latched = 0U;
     }
 
@@ -507,8 +492,6 @@ static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
     uint8_t chassis_hold_enable = (ch6_val == 2) ? 1U : 0U;
 
     state->cube_lift_ref_inited = 0U;
-    state->weapon_ref_inited = 0U;
-
     if (ch7_edge == AUTO_EDGE_RISING) {
         if (ch6_val == 1) {
             AutoControl_RunLiftUntilHeightDrop();
@@ -529,19 +512,17 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
     int16_t ch6_val = RC_Receive_ch(6);
     int16_t ch7_val = RC_Receive_ch(7);
 
-    state->weapon_ref_inited = 0U;
-
     if ((ch7_val == 3) && (state->ch7_sync_trigger_latched == 0U)) {
         state->ch7_sync_trigger_latched = 1U;
 
         if (ch6_val == 0) {
-            AutoControl_RuninitialCubeGrabPose();
+            
         } else if (ch6_val == 1) {
-            AutoControl_RunHighCubeGrabPose();
+            AutoControl_RuninitialCubeGrabPose();
         } else if (ch6_val == 2) {
-            AutoControl_RunLowCubeGrabPose();
-        } else if (ch6_val == 3) {
             AutoControl_RunTranCubeGrabPose();
+        } else if (ch6_val == 3) {
+            AutoControl_RunPutCubeGrabPose();
         } else if (ch6_val == 4) {
             AutoControl_RunPutCubeGrabPose();
         } else if (ch6_val == 5) {
@@ -553,26 +534,21 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
 }
 
 /*
- * 执行武器模式 ID7武器头夹爪抬升电机位置控制。
- * 首次进入先锁定 ID7武器头夹爪抬升电机当前角度，之后用 ch1 正/负选择对接位或初始位目标角。
+ * 执行武器模式中与 3508 ID7 无关的动作。
+ * 3508 ID7 已从当前控制任务链中移除，这里只保留 4305 等其它执行器动作。
  */
 static void MotorControl_RunWeaponMode(MotorControlState *state)
 {
     int16_t ch1_val = RC_Receive_ch(1);
 
-    state->cube_lift_ref_inited = 0U;
-    state->ch7_sync_trigger_latched = 0U;
-
-    if (state->weapon_ref_inited == 0U) {
-        target_angleID7 = MotorControl_GetMotorAngleDeg(&motor3508_group.motors[6]);
-        state->weapon_ref_inited = 1U;
+    if (state != NULL) {
+        state->cube_lift_ref_inited = 0U;
+        state->ch7_sync_trigger_latched = 0U;
     }
 
     if (ch1_val > 0) {
-        target_angleID7 = ID7_TARGET_ECD_Y;
         CommCan_SetAbsPosition_Degree(0x03,96,90);
     } else if (ch1_val < 0) {
-        target_angleID7 = ID7_TARGET_ECD_X;
         CommCan_SetAbsPosition_Degree(0x03,6,90);
     }
 }
@@ -809,12 +785,21 @@ static void MotorControl_UpdateID5(void)
 }
 
 /*
- * 将全局目标角写入 ID7武器头夹爪抬升电机及 ID8-ID12 的 3508 句柄。
- * ID6吸盘升降电机目标角由 AutoControl 同步任务维护，因此这里保持原逻辑不写 ID6。
+ * ID6 临时按 ID5 的速度环方式工作。
+ * 这里直接复用 ID5 当前速度目标；原 ID6 位置同步逻辑暂时不在主控制链中使用。
+ */
+static void MotorControl_UpdateID6AsID5(void)
+{
+    motor3508_group.motors[5].target_speed =
+        motor3508_group.motors[4].target_speed;
+}
+
+/*
+ * 写入剩余 3508 电机的角度目标。
+ * ID6 当前改为跟随 ID5 的速度环目标，ID7 已移出角度环任务链，因此这里只维护 ID8~ID12。
  */
 static void MotorControl_UpdateAngleTargets(void)
 {
-    motor3508_group.motors[6].target_angle = target_angleID7;
     motor3508_group.motors[7].target_angle = target_angleID8;
     motor3508_group.motors[8].target_angle = target_angleID9;
     motor3508_group.motors[9].target_angle = target_angleID10;
@@ -823,14 +808,15 @@ static void MotorControl_UpdateAngleTargets(void)
 }
 
 /*
- * 执行 3508 级联控制输出。
- * 先清 ID6吸盘升降电机、ID7武器头夹爪抬升电机及 ID8-ID12 的速度目标，再由角度环刷新目标速度，最后统一跑速度环并发送 CAN 指令。
+ * 执行 3508 控制输出。
+ * ID6 保留 ID5 同款速度目标；ID7 在 Motor3508_SpeedControl 中强制零输出；
+ * ID8~ID12 仍可按角度环生成速度目标。
  */
 static void MotorControl_Run3508Control(void)
 {
     uint8_t i;
 
-    for (i = 5U; i < MOTOR_LOGIC_COUNT; i++) {
+    for (i = 6U; i < MOTOR_LOGIC_COUNT; i++) {
         motor3508_group.motors[i].target_speed = 0;
     }
 
@@ -840,13 +826,12 @@ static void MotorControl_Run3508Control(void)
 
 void MotorControlTaskFunction(void *argument) {
     /*
-     * 电机控制主线程（ControlTask）
-     * 每个周期执行顺序：
-     * 1) 读取输入源并更新模式
-     * 2) 执行当前模式动作与执行器控制
-     * 3) 计算底盘四轮目标速度或底盘锁角
-     * 4) 写入 ID5小轮电机、ID7武器头夹爪抬升电机及 ID8~ID12 的目标
-     * 5) 执行 3508 级联控制（角度环->速度环）
+     * 电机控制任务周期流程：
+     * 1) 更新输入源与当前模式；
+     * 2) 执行当前模式动作和气动/电机执行器控制；
+     * 3) 计算底盘目标速度；
+     * 4) 写入 ID5/ID6 速度目标以及 ID8~ID12 角度目标；
+     * 5) 运行 3508 控制并统一发送 CAN 指令。
      */
 
     /* 调度周期 */
@@ -881,6 +866,7 @@ void MotorControlTaskFunction(void *argument) {
         Chassis_UpdateMotors(chassis_target_speed, chassis_hold_enable, &state);
 
         MotorControl_UpdateID5();
+        MotorControl_UpdateID6AsID5();
         MotorControl_UpdateAngleTargets();
         MotorControl_Run3508Control();
 
@@ -889,13 +875,9 @@ void MotorControlTaskFunction(void *argument) {
 }
   /* USER CODE END MotorControlTaskFunction */
 
-/* Private application code --------------------------------------------------*/
+/* 私有应用代码 --------------------------------------------------------------*/
 /* USER CODE BEGIN Application */
-/**
-  * @brief  气压传感器任务函数
-  * @param  argument: 未使用
-  * @retval None
-  */
+/* 气压传感器任务函数，argument 未使用。 */
 void PressureSensorTaskFunction(void *argument)
 {
     (void)argument;
@@ -913,7 +895,7 @@ void PressureSensorTaskFunction(void *argument)
             g_current_pressure = xgzp6847_read_pressure();
             g_current_temperature = xgzp6847_read_temperature();
           
-			/* keep silent: monitor task prints NET yaw only */
+            /* 保持静默，系统监控任务统一负责周期打印。 */
             // 3. 可以在这里添加吸盘判定逻辑
             // 比如：如果压力小于 -60kPa，点亮一个 LED 或设置一个标志位
         }
@@ -929,10 +911,10 @@ void PressureSensorTaskFunction(void *argument)
 }
 
 /*
- * 脉塔+达妙零点设置任务：
+ * 达妙零点设置任务：
  * 1) 监视 ch8
  * 2) 当 ch8 从非 3 切换到 3 时，触发一次“当前位置写零点”
- * 3) 顺序执行 MyAct Stop -> MyAct SetZero -> Damiao Enable -> Damiao SetZero -> MyAct Reset -> A4(0)
+ * 3) 依次使能 0x01、0x02、0x03，再把三个达妙当前位置写为零点
  */
 void MyActDamiaoZeroTaskFunction(void *argument)
 {
@@ -949,28 +931,23 @@ void MyActDamiaoZeroTaskFunction(void *argument)
         {
             g_myactuator_zeroing_in_progress = 1U;
 
-            // printf("[MYACT] ch8=3，开始将当前位置写为零点\r\n");
-
-            CAN2_Send_MYACTUATOR_StopCmd();
+            CAN2_Send_DAMIAO_EnableCmd(DAMIAO01_MOTOR_CAN_ID);
             osDelay(20);
-
-            CAN2_Send_MYACTUATOR_SetCurrentPositionAsZeroCmd();
+            CAN2_Send_DAMIAO_EnableCmd(DAMIAO02_MOTOR_CAN_ID);
+            osDelay(20);
+            CAN2_Send_DAMIAO_EnableCmd(DAMIAO03_MOTOR_CAN_ID);
             osDelay(50);
 
-            CAN2_Send_DAMIAO_EnableCmd(DAMIAO_MOTOR_CAN_ID);
+            CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO01_MOTOR_CAN_ID);
+            osDelay(20);
+            CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO02_MOTOR_CAN_ID);
+            osDelay(20);
+            CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO03_MOTOR_CAN_ID);
             osDelay(20);
 
-            CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(DAMIAO_MOTOR_CAN_ID);
-            osDelay(20);
-
-            CAN2_Send_MYACTUATOR_SystemResetCmd();
-            osDelay(800);
-
-            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(0, 5);
             g_myactuator_zero_target_reset_request = 1U;
 
             g_myactuator_zeroing_in_progress = 0U;
-            // printf("[MYACT] 零点写入完成\r\n");
         }
 
         ch8_last = ch8_now;
@@ -978,18 +955,18 @@ void MyActDamiaoZeroTaskFunction(void *argument)
     }
 }
 
-void DMid6MyActInitTaskFunction(void *argument)
+void DMTaskFunction(void *argument)
 {
     (void)argument;
-    /* 上电后等待通信稳定，再触发一次三电机零点保持任务 */
-    osDelay(DMID6_MYACT_INIT_DELAY_MS);
-    AutoControl_RunID6AndMyActToTarget(
-        0,                      // ID6吸盘升降电机目标 total_ecd
-        0,                      // MYACT target cdeg
-        (uint16_t)MYACTUATOR_WEAPON_MAX_SPEED,
-        1U,                     // enable DAMIAO
-        DAMIAO_MOTOR_CAN_ID,
-        DAMIAO_ZERO_TARGET_ANGLE,
+    /* 上电后等待通信稳定，再触发一次达妙零点保持 */
+    osDelay(DM_INIT_DELAY_MS);
+    AutoControl_RunDamiaoSyncToTarget(
+        0,
+        DAMIAO_ZERO_MAX_SPEED,
+        0,
+        DAMIAO_ZERO_MAX_SPEED,
+        1U,
+        0,
         DAMIAO_ZERO_MAX_SPEED
     );
     osThreadExit();
@@ -1024,21 +1001,15 @@ void Motor4305ZeroTaskFunction(void *argument)
  */
 void SystemMonitorTaskFunction(void *argument)
 {
-    uint8_t motor4305_send_count = 0U;
-
     (void)argument;
 
-	/////////////////////////
-//	 printf("=== 系统启动 CAN 状态 ===\n");
-//    Simple_CAN_Check();
-  ///////////////////////////
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
 
 
 	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
-	    {
+{
             // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
             //        (int)motor3508_group.motors[0].target_speed,
             //        (int)motor3508_group.motors[1].target_speed,
@@ -1049,14 +1020,8 @@ void SystemMonitorTaskFunction(void *argument)
             //        (int)motor3508_group.motors[2].speed,
             //        (int)motor3508_group.motors[3].speed);
                 
-                int16_t myact_torque_current = 0;
 
-                // CAN2_Send_MYACTUATOR_ReadMotorStatus2Cmd();
-                // if (CAN2_Get_MYACTUATOR_TorqueCurrent(&myact_torque_current) != 0U) {
-                //     printf("myact_i:%f\r\n", ((float)myact_torque_current)*0.01*1.9);
-                // } else {
-                //     printf("myact_i:NA\r\n");
-                // }
+
             uint32_t now_ms = HAL_GetTick();
             uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
                                   ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
@@ -1078,23 +1043,6 @@ void SystemMonitorTaskFunction(void *argument)
                    net_state);
 
         }
-        //   {
-        //       int32_t myact_angle_cdeg = 0;
-        //       uint8_t myact_angle_valid;
-
-        //       CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
-        //       myact_angle_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
-
-        //       if (myact_angle_valid != 0U) {
-        //           printf("ID6吸盘升降电机 total_ecd new:%ld | MYACT angle:%ld(0.01deg)\r\n",
-        //                  (long)motor3508_group.motors[5].total_ecd,
-        //                  (long)myact_angle_cdeg);
-        //       } else {
-        //           printf("ID6吸盘升降电机 total_ecd:%ld | MYACT angle:NA\r\n",
-        //                  (long)motor3508_group.motors[5].total_ecd);
-        //       }
-        //   }
-
 	    osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */

@@ -5,63 +5,78 @@
 #include "usart.h"
 
 /*
- * 自动控制参数（可按实机调整）
+    达妙电机对应情况：
+    升降03
+    前后旋转02
+    吸盘旋转01
+ * 自动控制通用参数。
+ * 这些宏只描述自动上下楼自身的时序/阈值。
  */
-#define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值（mm） */
-#define AUTO_HEIGHT_END_MM          150U      /* 高度下阈值（mm） */
-#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5小轮电机负向半速 */
-#define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)置位后等待时间(ms) */
-#define AUTO_DOWN_BRAKE_SPEED       450       /* 下楼停止前的短时反向刹车速度 */
-#define AUTO_DOWN_BRAKE_MS          120U      /* 反向刹车脉冲时间(ms) */
-#define AUTO_SYNC_ID6_TOL_ECD       120       /* ID6吸盘升降电机到位误差阈值(ecd) */
-#define AUTO_SYNC_MYACT_TOL_CDEG    100       /* 脉塔到位误差阈值(0.01°) */
-#define AUTO_SYNC_TIMEOUT_MS         8000U    /* 同步任务超时(ms) */
-    
-#define AUTO_CUBE_HIGH_ID6_TARGET_ECD   (554021) /* 夹取高处方块：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_HIGH_MYACT_TARGET_CDEG 8900     /* 夹取高处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_HIGH_MYACT_MAX_SPEED   110U      /* 夹取高处方块：脉塔速度 */
-#define AUTO_CUBE_HIGH_DAMIAO_CAN_ID     0x01U    /* 夹取高处方块：达妙 CAN ID */
-#define AUTO_CUBE_HIGH_DAMIAO_TARGET_POS (DAMIAO_ZERO_TARGET_ANGLE + 1.60) /* 夹取高处方块：达妙目标位置 */
-#define AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED  2.5f     /* 夹取高处方块：达妙速度 */
+#define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
+#define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
+#define AUTO_ID5_HALF_NEG_SPEED     (-2500)  /* ID5 小轮电机负向半速，自动抬升流程使用 */
+#define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
+#define AUTO_DOWN_BRAKE_SPEED       450      /* 下楼停止前的短时反向刹车速度 */
+#define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
 
-#define AUTO_CUBE_LOW_ID6_TARGET_ECD   (0) /* 夹取低处方块：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_LOW_MYACT_TARGET_CDEG 8900     /* 夹取低处方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_LOW_MYACT_MAX_SPEED   110U      /* 夹取低处方块：脉塔速度 */
-#define AUTO_CUBE_LOW_DAMIAO_CAN_ID     0x01U    /* 夹取低处方块：达妙 CAN ID */
-#define AUTO_CUBE_LOW_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 夹取低处方块：达妙目标位置 */
-#define AUTO_CUBE_LOW_DAMIAO_MAX_SPEED  2.5f     /* 夹取低处方块：达妙速度 */
+// 三个达妙电机的单次位置控制参数。
+// 位置单位统一为 rad，速度单位统一为 rad/s。
+// 这里不再保留旧 3508 编码值或旧脉塔角度单位的换算入口。
+#define AUTO_DAMIAO_ENABLE_SETTLE_MS    1U        /* 首次使能后等待 1ms，让 CAN2 邮箱腾出位置再发目标帧 */
+#define AUTO_DAMIAO01_CAN_ID            0x01U     /* 吸盘旋转电机 */
+#define AUTO_DAMIAO02_CAN_ID            0x02U     /* 机械臂前后旋转电机*/
+#define AUTO_DAMIAO03_CAN_ID            0x03U     /* 机械臂升降电机 */
+#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 2.0f  /* 达妙 0x02 默认最大速度(rad/s)，姿态宏可按实机继续细调 */
+#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 5.0f /* 达妙 0x03 默认最大速度(rad/s)，姿态宏可按实机继续细调 */
 
-#define AUTO_CUBE_PUT_ID6_TARGET_ECD   (234000) /* 放置方块：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_PUT_MYACT_TARGET_CDEG 0     /* 放置方块：脉塔目标(0.01°) */
-#define AUTO_CUBE_PUT_MYACT_MAX_SPEED   110U      /* 放置方块：脉塔速度 */
-#define AUTO_CUBE_PUT_DAMIAO_CAN_ID     0x01U    /* 放置方块：达妙 CAN ID */
-#define AUTO_CUBE_PUT_DAMIAO_TARGET_POS (DAMIAO_ZERO_TARGET_ANGLE + 3.14f) /* 放置方块：达妙目标位置 */
-#define AUTO_CUBE_PUT_DAMIAO_MAX_SPEED  2.5f     /* 放置方块：达妙速度 */
+// 夹取高处方块姿态：三路达妙目标位置与速度。ok
+#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -15.7f
+#define AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS   -6.28f
+#define AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_HIGH_DAMIAO01_TARGET_POS   0.0f
+#define AUTO_CUBE_HIGH_DAMIAO01_MAX_SPEED    2.5f
 
-#define AUTO_CUBE_TRAN_ID6_TARGET_ECD   (234000) /* 过渡姿态：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_TRAN_MYACT_TARGET_CDEG 0     /* 过渡姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_TRAN_MYACT_MAX_SPEED   110U      /* 过渡姿态：脉塔速度 */
-#define AUTO_CUBE_TRAN_DAMIAO_CAN_ID     0x01U    /* 过渡姿态：达妙 CAN ID */
-#define AUTO_CUBE_TRAN_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 过渡姿态：达妙目标位置 */
-#define AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED  2.25f     /* 过渡姿态：达妙速度 */
+// 夹取低处方块姿态：三路达妙目标位置与速度。ok
+#define AUTO_CUBE_LOW_DAMIAO03_TARGET_POS    0.0f
+#define AUTO_CUBE_LOW_DAMIAO03_MAX_SPEED     AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_LOW_DAMIAO02_TARGET_POS    -6.28f
+#define AUTO_CUBE_LOW_DAMIAO02_MAX_SPEED     AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_LOW_DAMIAO01_TARGET_POS    0.0f
+#define AUTO_CUBE_LOW_DAMIAO01_MAX_SPEED     2.5f
 
-#define AUTO_CUBE_ZERO_ID6_TARGET_ECD   (0) /* 初始姿态：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_ZERO_MYACT_TARGET_CDEG 0     /* 初始姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_ZERO_MYACT_MAX_SPEED   110U      /* 初始姿态：脉塔速度 */
-#define AUTO_CUBE_ZERO_DAMIAO_CAN_ID     0x01U    /* 初始姿态：达妙 CAN ID */
-#define AUTO_CUBE_ZERO_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 初始姿态：达妙目标位置 */
-#define AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED  3.6f     /* 初始姿态：达妙速度 */
+// 放置方块姿态：三路达妙目标位置与速度。ok
+#define AUTO_CUBE_PUT_DAMIAO03_TARGET_POS    -3.14f
+#define AUTO_CUBE_PUT_DAMIAO03_MAX_SPEED     AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUT_DAMIAO02_TARGET_POS    0.0f
+#define AUTO_CUBE_PUT_DAMIAO02_MAX_SPEED     AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUT_DAMIAO01_TARGET_POS    3.14f
+#define AUTO_CUBE_PUT_DAMIAO01_MAX_SPEED     2.5f
 
-#define AUTO_CUBE_PUTMID_ID6_TARGET_ECD   (355000) /* 放中间方块姿态：ID6吸盘升降电机目标(total_ecd) */
-#define AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG 0     /* 放中间方块姿态：脉塔目标(0.01°) */
-#define AUTO_CUBE_PUTMID_MYACT_MAX_SPEED   110U      /* 放中间方块姿态：脉塔速度 */
-#define AUTO_CUBE_PUTMID_DAMIAO_CAN_ID     0x01U    /* 放中间方块姿态：达妙 CAN ID */
-#define AUTO_CUBE_PUTMID_DAMIAO_TARGET_POS DAMIAO_ZERO_TARGET_ANGLE /* 放中间方块姿态：达妙目标位置 */
-#define AUTO_CUBE_PUTMID_DAMIAO_MAX_SPEED  3.6f     /* 放中间方块姿态：达妙速度 */
+// 吸取与放置之间的过渡姿态：三路达妙目标位置与速度。ok
+#define AUTO_CUBE_TRAN_DAMIAO03_TARGET_POS   -3.14f
+#define AUTO_CUBE_TRAN_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_TRAN_DAMIAO02_TARGET_POS   0.0f
+#define AUTO_CUBE_TRAN_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_TRAN_DAMIAO01_TARGET_POS   0.0f
+#define AUTO_CUBE_TRAN_DAMIAO01_MAX_SPEED    2.25f
 
-#define AUTO_SYNC_MYACT_CMD_PERIOD_MS   20U
-#define AUTO_SYNC_MYACT_READ_PERIOD_MS  50U
-#define AUTO_SYNC_DAMIAO_CMD_PERIOD_MS  20U
+// 初始姿态：三路达妙目标位置与速度。ok
+#define AUTO_CUBE_ZERO_DAMIAO03_TARGET_POS   0.0f
+#define AUTO_CUBE_ZERO_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_ZERO_DAMIAO02_TARGET_POS   0.0f
+#define AUTO_CUBE_ZERO_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_ZERO_DAMIAO01_TARGET_POS   0.0f
+#define AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED    3.6f
+
+// 放中间方块姿态：三路达妙目标位置与速度。
+#define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUTMID_DAMIAO01_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED  3.6f
+
 typedef enum
 {
     AUTO_LIFT_IDLE = 0,
@@ -88,50 +103,65 @@ static uint8_t s_chassis_speed_cmd_active = 0U;
 static int16_t s_chassis_speed_cmd = 0;
 static int16_t s_ch4_last = 0;
 static int16_t s_ch7_last = 0;
+static uint8_t s_damiao01_enabled = 0U;
+static uint8_t s_damiao02_enabled = 0U;
+static uint8_t s_damiao03_enabled = 0U;
 
-typedef struct
+static uint8_t AutoControl_EnableDamiaoOnce(uint16_t can_id, uint8_t *enabled_flag)
 {
-    uint8_t running;
-    uint32_t start_tick;
-    uint32_t myact_cmd_tick;
-    uint32_t myact_read_tick;
-    uint32_t damiao_cmd_tick;
-    int32_t id6_target_ecd;
-    int32_t myact_target_cdeg;
-    uint16_t myact_max_speed;
-    uint8_t damiao_enable;
-    uint16_t damiao_can_id;
-    float damiao_target_pos;
-    float damiao_max_speed;
-} AutoSyncTask_t;
-
-static AutoSyncTask_t s_sync_task = {0};
-
-static void AutoControl_StartSyncTask(int32_t id6_target_ecd,
-                                      int32_t myact_target_cdeg,
-                                      uint16_t myact_max_speed,
-                                      uint8_t damiao_enable,
-                                      uint16_t damiao_can_id,
-                                      float damiao_target_pos,
-                                      float damiao_max_speed)
-{
-    s_sync_task.running = 1U;
-    s_sync_task.start_tick = HAL_GetTick();
-    s_sync_task.myact_cmd_tick = 0U;
-    s_sync_task.myact_read_tick = 0U;
-    s_sync_task.damiao_cmd_tick = 0U;
-    s_sync_task.id6_target_ecd = id6_target_ecd;
-    s_sync_task.myact_target_cdeg = myact_target_cdeg;
-    s_sync_task.myact_max_speed = myact_max_speed;
-    s_sync_task.damiao_enable = damiao_enable;
-    s_sync_task.damiao_can_id = damiao_can_id;
-    s_sync_task.damiao_target_pos = damiao_target_pos;
-    s_sync_task.damiao_max_speed = damiao_max_speed;
-
-    /* 达妙使能只在任务启动时发送一次，避免周期内占满邮箱导致位置帧被丢 */
-    if (damiao_enable != 0U)
+    if ((enabled_flag != NULL) && (*enabled_flag == 0U))
     {
-        CAN2_Send_DAMIAO_EnableCmd(damiao_can_id);
+        CAN2_Send_DAMIAO_EnableCmd(can_id);
+        *enabled_flag = 1U;
+        return 1U;
+    }
+
+    return 0U;
+}
+
+// 立即单次下发三路达妙目标。
+// 达妙进入位置环后会自行保持目标位置，因此这里不再创建后台任务，也不做重复发送或到位判断。
+static void AutoControl_SendDamiaoTargetsOnce(float damiao03_target_pos,
+                                              float damiao03_max_speed,
+                                              float damiao02_target_pos,
+                                              float damiao02_max_speed,
+                                              uint8_t damiao01_enable,
+                                              float damiao01_target_pos,
+                                              float damiao01_max_speed)
+{
+    uint8_t enable_sent = 0U;
+
+    enable_sent |= AutoControl_EnableDamiaoOnce(AUTO_DAMIAO03_CAN_ID, &s_damiao03_enabled);
+    enable_sent |= AutoControl_EnableDamiaoOnce(AUTO_DAMIAO02_CAN_ID, &s_damiao02_enabled);
+    if (damiao01_enable != 0U)
+    {
+        enable_sent |= AutoControl_EnableDamiaoOnce(AUTO_DAMIAO01_CAN_ID, &s_damiao01_enabled);
+    }
+
+    if (enable_sent != 0U)
+    {
+        vTaskDelay(pdMS_TO_TICKS(AUTO_DAMIAO_ENABLE_SETTLE_MS));
+    }
+
+    CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+        AUTO_DAMIAO03_CAN_ID,
+        damiao03_target_pos,
+        damiao03_max_speed
+    );
+
+    CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+        AUTO_DAMIAO02_CAN_ID,
+        damiao02_target_pos,
+        damiao02_max_speed
+    );
+
+    if (damiao01_enable != 0U)
+    {
+        CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+            AUTO_DAMIAO01_CAN_ID,
+            damiao01_target_pos,
+            damiao01_max_speed
+        );
     }
 }
 
@@ -150,16 +180,11 @@ uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd)
     return s_chassis_speed_cmd_active;
 }
 
-static int32_t AutoControl_AbsS32(int32_t x)
-{
-    return (x >= 0) ? x : -x;
-}
-
 /*
  * 内部单通道边沿检测：
- * 1 -> 3 记为上升沿(1)
- * 3 -> 1 记为下降沿(2)
- * 其他情况记为不变(0)
+ * 1 -> 3 记为上升沿；
+ * 3 -> 1 记为下降沿；
+ * 其它变化都视为无有效边沿。
  */
 static uint8_t AutoControl_SingleEdgeDetect(int16_t last, int16_t now)
 {
@@ -176,7 +201,7 @@ static uint8_t AutoControl_SingleEdgeDetect(int16_t last, int16_t now)
 
 /*
  * 单通道边沿检测封装：
- * ch_id 传 4 或 7，分别检测对应通道边沿。
+ * ch_id 传 4 或 7，分别检测对应遥控通道的档位边沿。
  * 内部会为 ch4/ch7 各自保存上一次值，互不干扰。
  */
 uint8_t AutoControl_ChannelEdgeDetect_Update(uint8_t ch_id, int16_t ch_now)
@@ -210,15 +235,15 @@ void AutoControl_ChannelEdgeDetect_Reset(uint8_t ch_id)
 }
 
 /*
- * @brief 自动抬升动作：
- *        1) 将上下楼梯气缸(PF0)置 1
- *        2) 让 ID5小轮电机以负向半速运行
- *        3) 等待 tinyf6_distance 从起始阈值下降到结束阈值
- *        4) 将上下楼梯气缸(PF0)置 0，并停止 ID5小轮电机
+ * 自动抬升动作：
+ * 1) 将上下楼梯气缸 PF0 置位；
+ * 2) 等待气缸稳定后，让 ID5 小轮电机负向半速运行；
+ * 3) 等待 tinyf6_distance 从高位区域下降到结束阈值；
+ * 4) 到位后关闭 PF0，并停止 ID5 小轮电机。
  */
 void AutoControl_RunLiftUntilHeightDrop(void)
 {
-    /* 最小改动：将原阻塞流程改为“触发后由 AutoControl_Process 周期推进” */
+    /* 触发后由 AutoControl_Process 周期推进，调用处不会被阻塞。 */
     if ((s_lift_state != AUTO_LIFT_IDLE) || (s_down_state != AUTO_DOWN_IDLE))
     {
         return;
@@ -232,11 +257,11 @@ void AutoControl_RunLiftUntilHeightDrop(void)
 }
 
 /*
- * @brief 自动下楼动作：
- *        1) 等待红外高度小于 75mm
- *        2) 麦轮底盘给 1/10 满值负值倒退（ID1~ID4）
- *        3) 检测到红外测距大于 250mm 后，打开上下楼梯气缸(PF0)，ID5小轮电机半速正转
- *        4) 满足某个条件后，关闭上下楼梯气缸(PF0)并停止 ID5小轮电机与底盘
+ * 自动下楼动作：
+ * 1) 等待红外高度进入低位区域；
+ * 2) 让麦轮底盘低速倒退；
+ * 3) 检测到测距进入高位区域后，打开上下楼梯气缸 PF0，并让 ID5 小轮正向半速运行；
+ * 4) 满足停止条件后关闭 PF0，停止 ID5 小轮和底盘，再给一个短时反向刹车。
  */
 void AutoControl_RunDownstairs(void)
 {
@@ -247,116 +272,115 @@ void AutoControl_RunDownstairs(void)
     s_down_state = AUTO_DOWN_WAIT_LOW;
 }
 
-/* 新任务：同步将 ID6吸盘升降电机、脉塔与达妙电机移动到指定目标
- * id6_target_ecd: 3508 ID6吸盘升降电机的目标总 ECD
- * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
- * myact_max_speed: 脉塔最大速度限制（设备单位）
- * damiao_enable: 达妙控制使能（0=不控制，1=控制）
- * damiao_can_id: 达妙 CAN ID
- * damiao_target_pos: 达妙目标位置
- * damiao_max_speed: 达妙最大速度
+/*
+ * 对外通用接口：直接给三路达妙指定目标。
+ * damiao03_* 对应 CAN ID 0x03，替代原 3508 ID6 的机构；
+ * damiao02_* 对应 CAN ID 0x02，替代原脉塔机构；
+ * damiao01_* 对应原有 CAN ID 0x01 达妙，damiao01_enable 为 0 时不下发 0x01。
+ * 所有目标位置直接传入 rad，所有最大速度直接传入 rad/s。
+ * 达妙驱动器收到目标后会自行保持位置环，因此本接口只负责立刻发送一次目标帧。
  */
-void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
-                                        int32_t myact_target_cdeg,
-                                        uint16_t myact_max_speed,
-                                        uint8_t damiao_enable,
-                                        uint16_t damiao_can_id,
-                                        float damiao_target_pos,
-                                        float damiao_max_speed)
+void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
+                                       float damiao03_max_speed,
+                                       float damiao02_target_pos,
+                                       float damiao02_max_speed,
+                                       uint8_t damiao01_enable,
+                                       float damiao01_target_pos,
+                                       float damiao01_max_speed)
 {
-    AutoControl_StartSyncTask(
-        id6_target_ecd,
-        myact_target_cdeg,
-        myact_max_speed,
-        damiao_enable,
-        damiao_can_id,
-        damiao_target_pos,
-        damiao_max_speed
+    AutoControl_SendDamiaoTargetsOnce(
+        damiao03_target_pos,
+        damiao03_max_speed,
+        damiao02_target_pos,
+        damiao02_max_speed,
+        damiao01_enable,
+        damiao01_target_pos,
+        damiao01_max_speed
     );
 }
 
 void AutoControl_RunHighCubeGrabPose(void)
 {
-    /* 夹取高处方块姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_HIGH_ID6_TARGET_ECD,
-        AUTO_CUBE_HIGH_MYACT_TARGET_CDEG,
-        AUTO_CUBE_HIGH_MYACT_MAX_SPEED,
+    /* 夹取高处方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_HIGH_DAMIAO_CAN_ID,
-        AUTO_CUBE_HIGH_DAMIAO_TARGET_POS,
-        AUTO_CUBE_HIGH_DAMIAO_MAX_SPEED
+        AUTO_CUBE_HIGH_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_HIGH_DAMIAO01_MAX_SPEED
     );
 }
+
 void AutoControl_RunLowCubeGrabPose(void)
 {
-    /* 夹取低处方块姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_LOW_ID6_TARGET_ECD,
-        AUTO_CUBE_LOW_MYACT_TARGET_CDEG,
-        AUTO_CUBE_LOW_MYACT_MAX_SPEED,
+    /* 夹取低处方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_LOW_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_LOW_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_LOW_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_LOW_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_LOW_DAMIAO_CAN_ID,
-        AUTO_CUBE_LOW_DAMIAO_TARGET_POS,
-        AUTO_CUBE_LOW_DAMIAO_MAX_SPEED
+        AUTO_CUBE_LOW_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_LOW_DAMIAO01_MAX_SPEED
     );
 }
 
 void AutoControl_RunPutCubeGrabPose(void)
 {
-    /* 放置方块到存储结构姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_PUT_ID6_TARGET_ECD,
-        AUTO_CUBE_PUT_MYACT_TARGET_CDEG,
-        AUTO_CUBE_PUT_MYACT_MAX_SPEED,
+    /* 放置方块到存储结构姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_PUT_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_PUT_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_PUT_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_PUT_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_PUT_DAMIAO_CAN_ID,
-        AUTO_CUBE_PUT_DAMIAO_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO_MAX_SPEED
+        AUTO_CUBE_PUT_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_PUT_DAMIAO01_MAX_SPEED
     );
 }
+
 void AutoControl_RunTranCubeGrabPose(void)
 {
-    /* 吸取与放置到存储结构之间的过渡姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_TRAN_ID6_TARGET_ECD,
-        AUTO_CUBE_TRAN_MYACT_TARGET_CDEG,
-        AUTO_CUBE_TRAN_MYACT_MAX_SPEED,
+    /* 吸取与放置之间的过渡姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_TRAN_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_TRAN_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_TRAN_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_TRAN_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_TRAN_DAMIAO_CAN_ID,
-        AUTO_CUBE_TRAN_DAMIAO_TARGET_POS,
-        AUTO_CUBE_TRAN_DAMIAO_MAX_SPEED
+        AUTO_CUBE_TRAN_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_TRAN_DAMIAO01_MAX_SPEED
     );
 }
+
 void AutoControl_RuninitialCubeGrabPose(void)
 {
-    /* 初始姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_ZERO_ID6_TARGET_ECD,
-        AUTO_CUBE_ZERO_MYACT_TARGET_CDEG,
-        AUTO_CUBE_ZERO_MYACT_MAX_SPEED,
+    /* 初始姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_ZERO_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_ZERO_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_ZERO_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_ZERO_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_ZERO_DAMIAO_CAN_ID,
-        AUTO_CUBE_ZERO_DAMIAO_TARGET_POS,
-        AUTO_CUBE_ZERO_DAMIAO_MAX_SPEED
+        AUTO_CUBE_ZERO_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED
     );
 }
+
 void AutoControl_RunPUTmidCubeGrabPose(void)
 {
-    /* 放中间方块姿态 */
-    AutoControl_StartSyncTask(
-        AUTO_CUBE_PUTMID_ID6_TARGET_ECD,
-        AUTO_CUBE_PUTMID_MYACT_TARGET_CDEG,
-        AUTO_CUBE_PUTMID_MYACT_MAX_SPEED,
+    /* 放中间方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED,
         1U,
-        AUTO_CUBE_PUTMID_DAMIAO_CAN_ID,
-        AUTO_CUBE_PUTMID_DAMIAO_TARGET_POS,
-        AUTO_CUBE_PUTMID_DAMIAO_MAX_SPEED
+        AUTO_CUBE_PUTMID_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED
     );
-}
-uint8_t AutoControl_IsID6AndMyActTaskRunning(void)
-{
-    return s_sync_task.running;
 }
 
 uint8_t AutoControl_IsMotionRunning(void)
@@ -373,8 +397,6 @@ void AutoControl_AbortAll(void)
     s_lift_started_drop_detect = 0U;
     s_chassis_speed_cmd_active = 0U;
     s_chassis_speed_cmd = 0;
-    s_sync_task.running = 0U;
-    s_sync_task.damiao_enable = 0U;
 
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET);
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_1, GPIO_PIN_RESET);
@@ -388,8 +410,8 @@ void AutoControl_AbortAll(void)
 
 void AutoControl_Process(void)
 {
-    const int16_t chassis_back_speed = -500; /* 5000 的 1/10 负值 */
-    const int16_t id5_half_pos_speed = 1150; /* 下楼 ID5小轮电机速度 */
+    const int16_t chassis_back_speed = -500; /* 底盘倒退速度，约为满速的 1/10 */
+    const int16_t id5_half_pos_speed = 1150; /* 下楼时 ID5 小轮电机正向速度 */
     uint32_t now = HAL_GetTick();
     s_chassis_speed_cmd_active = 0U;
     s_chassis_speed_cmd = 0;
@@ -400,7 +422,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_LIFT_WAIT_SETTLE:
-            /* 建立时间内持续保持 ID5小轮电机停止，避免被主循环其他逻辑改写 */
+            /* 气缸建立时间内持续保持 ID5 小轮停止，避免被主循环其它逻辑改写。 */
             motor3508_group.motors[4].target_speed = 0;
             if ((uint32_t)(now - s_lift_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
@@ -412,7 +434,7 @@ void AutoControl_Process(void)
         case AUTO_LIFT_WAIT_DROP:
         {
             uint16_t height_mm = tinyf6_distance;
-            /* 上楼流程执行期间，每周期持续写入 ID5小轮电机自动速度 */
+            /* 上楼流程执行期间，每个周期持续写入 ID5 小轮自动速度。 */
             motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
             if (s_lift_started_drop_detect == 0U)
             {
@@ -423,7 +445,7 @@ void AutoControl_Process(void)
             }
             else if (height_mm <= AUTO_HEIGHT_END_MM)
             {
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET); // 上楼到位后关闭上下楼梯气缸。
+                HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_RESET); // 上楼到位后关闭上下楼梯气缸。
                 motor3508_group.motors[4].target_speed = 0;
                 s_lift_state = AUTO_LIFT_IDLE;
             }
@@ -450,7 +472,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_BACKING:
-            /* 下楼倒退阶段，每周期持续保持底盘倒退速度 */
+            /* 下楼倒退阶段，每个周期持续保持底盘倒退速度。 */
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             if (tinyf6_distance > AUTO_HEIGHT_START_MM)
             {
@@ -461,7 +483,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_WAIT_CYL_SETTLE:
-            /* 与上楼共用同一上下楼梯气缸(PF0)建立时间：拉高后先等待，再进入后续动作 */
+            /* 与上楼共用同一个上下楼梯气缸(PF0)建立时间：拉高后先等待，再进入后续动作。 */
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
@@ -471,7 +493,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_WAIT_STOP:
-            /* 等待停止条件期间，持续保持“底盘倒退 + ID5小轮电机正向半速” */
+            /* 等待停止条件期间，持续保持“底盘倒退 + ID5 小轮正向半速”。 */
             AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
@@ -484,7 +506,7 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_BRAKE_PULSE:
-            /* 停止瞬间先给短时反向扭矩，帮助及时刹住底盘 */
+            /* 停止瞬间先给短时反向扭矩，帮助及时刹住底盘。 */
             AutoControl_SetChassisSpeedCmd(AUTO_DOWN_BRAKE_SPEED);
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_DOWN_BRAKE_MS)
             {
@@ -498,73 +520,4 @@ void AutoControl_Process(void)
             break;
     }
 
-    if (s_sync_task.running != 0U)
-    {
-        int32_t myact_angle_cdeg = 0;
-        int32_t id6_err;
-        int32_t myact_err = 0;
-        uint8_t myact_valid = 0U;
-        uint8_t id6_done;
-        uint8_t myact_done;
-
-        /* 1) 持续写入 ID6吸盘升降电机位置环目标（total_ecd -> 角度） */
-        motor3508_group.motors[5].target_angle =
-            (int32_t)(s_sync_task.id6_target_ecd * 360.0f / ENCODER_MAX);
-
-        /* 2) 持续下发脉塔目标并读取当前位置角度 */
-        if ((s_sync_task.myact_cmd_tick == 0U) ||
-            ((uint32_t)(now - s_sync_task.myact_cmd_tick) >= AUTO_SYNC_MYACT_CMD_PERIOD_MS))
-        {
-            CAN2_Send_MYACTUATOR_AbsolutePosition_ClosedLoop_ControlCmd(
-                s_sync_task.myact_target_cdeg,
-                s_sync_task.myact_max_speed
-            );
-            s_sync_task.myact_cmd_tick = now;
-        }
-
-        if ((s_sync_task.myact_read_tick == 0U) ||
-            ((uint32_t)(now - s_sync_task.myact_read_tick) >= AUTO_SYNC_MYACT_READ_PERIOD_MS))
-        {
-            CAN2_Send_MYACTUATOR_ReadMultiTurnAngleCmd();
-            s_sync_task.myact_read_tick = now;
-        }
-        myact_valid = CAN2_Get_MYACTUATOR_MultiTurnAngle(&myact_angle_cdeg);
-
-        /* 3) 达妙目标：纳入同一同步任务 */
-        if (s_sync_task.damiao_enable != 0U)
-        {
-            if ((s_sync_task.damiao_cmd_tick == 0U) ||
-                ((uint32_t)(now - s_sync_task.damiao_cmd_tick) >= AUTO_SYNC_DAMIAO_CMD_PERIOD_MS))
-            {
-                CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
-                    s_sync_task.damiao_can_id,
-                    s_sync_task.damiao_target_pos,
-                    s_sync_task.damiao_max_speed
-                );
-                s_sync_task.damiao_cmd_tick = now;
-            }
-        }
-
-        id6_err = motor3508_group.motors[5].total_ecd - s_sync_task.id6_target_ecd;
-        id6_done = (AutoControl_AbsS32(id6_err) <= AUTO_SYNC_ID6_TOL_ECD) ? 1U : 0U;
-
-        if (myact_valid != 0U)
-        {
-            myact_err = myact_angle_cdeg - s_sync_task.myact_target_cdeg;
-            myact_done = (AutoControl_AbsS32(myact_err) <= AUTO_SYNC_MYACT_TOL_CDEG) ? 1U : 0U;
-        }
-        else
-        {
-            myact_done = 0U;
-        }
-
-        if ((id6_done != 0U) && (myact_done != 0U))
-        {
-            s_sync_task.running = 0U;
-        }
-        else if ((uint32_t)(now - s_sync_task.start_tick) >= AUTO_SYNC_TIMEOUT_MS)
-        {
-            s_sync_task.running = 0U;
-        }
-    }
 }

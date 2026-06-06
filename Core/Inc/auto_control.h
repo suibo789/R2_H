@@ -7,7 +7,7 @@ extern "C" {
 
 #include "main.h"
 
-#define DAMIAO_ZERO_TARGET_ANGLE       0.0f
+
 
 /*
  * 边沿检测输出定义：
@@ -44,30 +44,37 @@ void AutoControl_Process(void);
 uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd);
 uint8_t AutoControl_IsMotionRunning(void);
 
-/* 新任务：同步将 ID6吸盘升降电机、脉塔与达妙电机移动到指定目标
- * id6_target_ecd: 3508 ID6吸盘升降电机的目标总 ECD
- * myact_target_cdeg: 脉塔目标多圈角度（0.01°）
- * myact_max_speed: 脉塔最大速度限制（设备单位）
- * damiao_enable: 达妙控制使能（0=不控制，1=控制）
- * damiao_can_id: 达妙 CAN ID
- * damiao_target_pos: 达妙目标位置
- * damiao_max_speed: 达妙最大速度
+/*
+ * 三路达妙单次目标接口：
+ * damiao03_* 对应 CAN ID 0x03，替代原 3508 ID6 机构；
+ * damiao02_* 对应 CAN ID 0x02，替代原脉塔机构；
+ * damiao01_* 固定对应 CAN ID 0x01，damiao01_enable 为 1 时本次发送 0x01 指令，为 0 时跳过；
+ * 所有位置参数直接使用 rad，所有速度参数直接使用 rad/s。
+ * 达妙收到目标后会自行保持位置环，本接口不做后台重复发送和到位判断。
  */
-void AutoControl_RunID6AndMyActToTarget(int32_t id6_target_ecd,
-                                        int32_t myact_target_cdeg,
-                                        uint16_t myact_max_speed,
-                                        uint8_t damiao_enable,
-                                        uint16_t damiao_can_id,
-                                        float damiao_target_pos,
-                                        float damiao_max_speed);
+void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
+                                       float damiao03_max_speed,
+                                       float damiao02_target_pos,
+                                       float damiao02_max_speed,
+                                       uint8_t damiao01_enable,
+                                       float damiao01_target_pos,
+                                       float damiao01_max_speed);
+
+/* 方块模式预置姿态接口，内部直接使用 auto_control.c 中定义的三路达妙弧度目标。 */
+
 /* 夹取高处方块姿态 */
 void AutoControl_RunHighCubeGrabPose(void);
-void AutoControl_RunLowCubeGrabPose(void);//夹取低处方块姿态			
-void AutoControl_RunPutCubeGrabPose(void);//放置到存储结构的姿态
-void AutoControl_RunTranCubeGrabPose(void);//吸取与放置到存储结构之间的过渡姿态	
-void AutoControl_RuninitialCubeGrabPose(void);//初始姿态
-void AutoControl_RunPUTmidCubeGrabPose(void); //放中间方块姿态									
-uint8_t AutoControl_IsID6AndMyActTaskRunning(void);
+/* 夹取低处方块姿态 */
+void AutoControl_RunLowCubeGrabPose(void);
+/* 放置方块到存储结构姿态 */
+void AutoControl_RunPutCubeGrabPose(void);
+/* 吸取与放置之间的过渡姿态 */
+void AutoControl_RunTranCubeGrabPose(void);
+/* 初始姿态 */
+void AutoControl_RuninitialCubeGrabPose(void);
+/* 放中间方块姿态 */
+void AutoControl_RunPUTmidCubeGrabPose(void);
+/* 终止自动上下楼流程，并关闭相关气动输出和速度指令 */
 void AutoControl_AbortAll(void);
 
 #ifdef __cplusplus
