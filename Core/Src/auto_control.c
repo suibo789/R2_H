@@ -25,11 +25,23 @@
 #define AUTO_DAMIAO01_CAN_ID            0x01U     /* 吸盘旋转电机 */
 #define AUTO_DAMIAO02_CAN_ID            0x02U     /* 机械臂前后旋转电机*/
 #define AUTO_DAMIAO03_CAN_ID            0x03U     /* 机械臂升降电机 */
-#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 2.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
-#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 5.0f /* 达妙 0x03 默认最大速度(rad/s)*/
+#define AUTO_SUCTION_ROTATE_CH_NEG_TH   (-700)
+#define AUTO_SUCTION_ROTATE_CH_POS_TH   700
+#define AUTO_SUCTION_ROTATE_CH_CENTER_TH 200
+#define AUTO_SUCTION_ROTATE_NEG_POS     (-3.14f)
+#define AUTO_SUCTION_ROTATE_CENTER_POS  0.0f
+#define AUTO_SUCTION_ROTATE_POS_POS     3.14f
+#define AUTO_SUCTION_ROTATE_MAX_SPEED   2.5f
+#define AUTO_SUCTION_ROTATE_POSE_KEEP   100
+#define AUTO_SUCTION_ROTATE_POSE_UNKNOWN 99
+#define AUTO_SUCTION_ROTATE_POSE_NEG    (-1)
+#define AUTO_SUCTION_ROTATE_POSE_CENTER 0
+#define AUTO_SUCTION_ROTATE_POSE_POS    1
+#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 4.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
+#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 8.0f /* 达妙 0x03 默认最大速度(rad/s)*/
 
 // 夹取高处方块姿态：三路达妙目标位置与速度。ok
-#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -15.7f
+#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -13.7f
 #define AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS   -6.28f
 #define AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
@@ -105,6 +117,7 @@ static int16_t s_ch7_last = 0;
 static uint8_t s_damiao01_enabled = 0U;
 static uint8_t s_damiao02_enabled = 0U;
 static uint8_t s_damiao03_enabled = 0U;
+static int8_t s_suction_rotate_pose = AUTO_SUCTION_ROTATE_POSE_UNKNOWN;
 
 static uint8_t AutoControl_EnableDamiaoOnce(uint16_t can_id, uint8_t *enabled_flag)
 {
@@ -298,15 +311,84 @@ void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
     );
 }
 
+static int8_t AutoControl_GetSuctionRotatePose(int16_t ch9_val)
+{
+    if (ch9_val < AUTO_SUCTION_ROTATE_CH_NEG_TH)
+    {
+        return AUTO_SUCTION_ROTATE_POSE_NEG;
+    }
+    if (ch9_val > AUTO_SUCTION_ROTATE_CH_POS_TH)
+    {
+        return AUTO_SUCTION_ROTATE_POSE_POS;
+    }
+    if ((ch9_val >= -AUTO_SUCTION_ROTATE_CH_CENTER_TH) &&
+        (ch9_val <= AUTO_SUCTION_ROTATE_CH_CENTER_TH))
+    {
+        return AUTO_SUCTION_ROTATE_POSE_CENTER;
+    }
+    return AUTO_SUCTION_ROTATE_POSE_KEEP;
+}
+
+static float AutoControl_GetSuctionRotateTarget(int8_t pose)
+{
+    if (pose == AUTO_SUCTION_ROTATE_POSE_NEG)
+    {
+        return AUTO_SUCTION_ROTATE_NEG_POS;
+    }
+    if (pose == AUTO_SUCTION_ROTATE_POSE_POS)
+    {
+        return AUTO_SUCTION_ROTATE_POS_POS;
+    }
+    return AUTO_SUCTION_ROTATE_CENTER_POS;
+}
+
+void AutoControl_ResetSuctionRotateByCh9(void)
+{
+    s_suction_rotate_pose = AUTO_SUCTION_ROTATE_POSE_UNKNOWN;
+}
+
+void AutoControl_UpdateSuctionRotateByCh9(int16_t ch9_val, uint8_t enable)
+{
+    int8_t next_pose;
+    uint8_t enable_sent;
+
+    if (enable == 0U)
+    {
+        AutoControl_ResetSuctionRotateByCh9();
+        return;
+    }
+
+    next_pose = AutoControl_GetSuctionRotatePose(ch9_val);
+    if (next_pose == AUTO_SUCTION_ROTATE_POSE_KEEP)
+    {
+        return;
+    }
+
+    enable_sent = (s_damiao01_enabled == 0U) ? 1U : 0U;
+    CAN2_Send_DAMIAO_EnableCmd(AUTO_DAMIAO01_CAN_ID);
+    s_damiao01_enabled = 1U;
+    if (enable_sent != 0U)
+    {
+        vTaskDelay(pdMS_TO_TICKS(AUTO_DAMIAO_ENABLE_SETTLE_MS));
+    }
+
+    CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+        AUTO_DAMIAO01_CAN_ID,
+        AutoControl_GetSuctionRotateTarget(next_pose),
+        AUTO_SUCTION_ROTATE_MAX_SPEED
+    );
+    s_suction_rotate_pose = next_pose;
+}
+
 void AutoControl_RunHighCubeGrabPose(void)
 {
-    /* 夹取高处方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 夹取高处方块姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS,
         AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS,
         AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_HIGH_DAMIAO01_TARGET_POS,
         AUTO_CUBE_HIGH_DAMIAO01_MAX_SPEED
     );
@@ -314,13 +396,13 @@ void AutoControl_RunHighCubeGrabPose(void)
 
 void AutoControl_RunLowCubeGrabPose(void)
 {
-    /* 夹取低处方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 夹取低处方块姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_LOW_DAMIAO03_TARGET_POS,
         AUTO_CUBE_LOW_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_LOW_DAMIAO02_TARGET_POS,
         AUTO_CUBE_LOW_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_LOW_DAMIAO01_TARGET_POS,
         AUTO_CUBE_LOW_DAMIAO01_MAX_SPEED
     );
@@ -328,13 +410,13 @@ void AutoControl_RunLowCubeGrabPose(void)
 
 void AutoControl_RunPutCubeGrabPose(void)
 {
-    /* 放置方块到存储结构姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 放置方块到存储结构姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_PUT_DAMIAO03_TARGET_POS,
         AUTO_CUBE_PUT_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_PUT_DAMIAO02_TARGET_POS,
         AUTO_CUBE_PUT_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_PUT_DAMIAO01_TARGET_POS,
         AUTO_CUBE_PUT_DAMIAO01_MAX_SPEED
     );
@@ -342,13 +424,13 @@ void AutoControl_RunPutCubeGrabPose(void)
 
 void AutoControl_RunTranCubeGrabPose(void)
 {
-    /* 吸取与放置之间的过渡姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 吸取与放置之间的过渡姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_TRAN_DAMIAO03_TARGET_POS,
         AUTO_CUBE_TRAN_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_TRAN_DAMIAO02_TARGET_POS,
         AUTO_CUBE_TRAN_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_TRAN_DAMIAO01_TARGET_POS,
         AUTO_CUBE_TRAN_DAMIAO01_MAX_SPEED
     );
@@ -356,13 +438,13 @@ void AutoControl_RunTranCubeGrabPose(void)
 
 void AutoControl_RuninitialCubeGrabPose(void)
 {
-    /* 初始姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 初始姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_ZERO_DAMIAO03_TARGET_POS,
         AUTO_CUBE_ZERO_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_ZERO_DAMIAO02_TARGET_POS,
         AUTO_CUBE_ZERO_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_ZERO_DAMIAO01_TARGET_POS,
         AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED
     );
@@ -370,13 +452,13 @@ void AutoControl_RuninitialCubeGrabPose(void)
 
 void AutoControl_RunPUTmidCubeGrabPose(void)
 {
-    /* 放中间方块姿态：单次下发 0x03、0x02、0x01 三个达妙的目标姿态。 */
+    /* 放中间方块姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
         AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS,
         AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED,
         AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS,
         AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED,
-        1U,
+        0U,
         AUTO_CUBE_PUTMID_DAMIAO01_TARGET_POS,
         AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED
     );

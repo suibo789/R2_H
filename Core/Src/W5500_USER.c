@@ -10,6 +10,7 @@
 
 /* 上位机目标航向角（cdeg），由控制线程在 freertos.c 中使用 */
 extern volatile int16_t g_host_target_yaw_cdeg;
+extern volatile int16_t cylinderSelect;
 
 /*
  * W5500_USER receive pipeline
@@ -23,6 +24,7 @@ extern volatile int16_t g_host_target_yaw_cdeg;
  * Legacy payload: [4..5] seq + [6..25] ch[10], then crc16.
  * Extended payload(v1): [4..5] seq + [6..25] ch[10] + [26..27] yaw, then crc16.
  * Extended payload(v2): [4..5] seq + [6..25] ch[10] + [26..27] yaw + [28..29] target_yaw, then crc16.
+ * Extended payload(v3): [4..5] seq + [6..25] ch[10] + [26..27] yaw + [28..29] target_yaw + [30..31] cylinderSelect, then crc16.
  */
 
 /* Periodic counters used by timer/telemetry paths. */
@@ -42,8 +44,10 @@ extern void Error_Handler(void);
 #define NET_CTRL_PAYLOAD_LEN_LEGACY  (2U + NET_CTRL_CHANNEL_COUNT * 2U)      /* seq + ch[10] */
 #define NET_CTRL_PAYLOAD_LEN         (2U + NET_CTRL_CHANNEL_COUNT * 2U + 2U) /* seq + ch[10] + yaw */
 #define NET_CTRL_PAYLOAD_LEN_V2      (NET_CTRL_PAYLOAD_LEN + 2U)              /* seq + ch[10] + yaw + target_yaw */
+#define NET_CTRL_PAYLOAD_LEN_V3      (NET_CTRL_PAYLOAD_LEN_V2 + 2U)           /* seq + ch[10] + yaw + target_yaw + cylinderSelect */
 #define NET_CTRL_YAW_OFFSET          (2U + NET_CTRL_CHANNEL_COUNT * 2U)
 #define NET_CTRL_TARGET_YAW_OFFSET   (NET_CTRL_YAW_OFFSET + 2U)
+#define NET_CTRL_CYLINDER_SELECT_OFFSET (NET_CTRL_TARGET_YAW_OFFSET + 2U)
 #define NET_CTRL_FRAME_LEN_MIN       (2U + 1U + 1U + NET_CTRL_PAYLOAD_LEN_LEGACY + 2U)
 #define NET_CTRL_STREAM_BUF_SIZE     512U
 
@@ -181,7 +185,8 @@ static void NetCtrl_ParseFrames(void)
         payload_len = net_ctrl_stream_buf[2];
         if (((payload_len != NET_CTRL_PAYLOAD_LEN_LEGACY) &&
              (payload_len != NET_CTRL_PAYLOAD_LEN) &&
-             (payload_len != NET_CTRL_PAYLOAD_LEN_V2)) ||
+             (payload_len != NET_CTRL_PAYLOAD_LEN_V2) &&
+             (payload_len != NET_CTRL_PAYLOAD_LEN_V3)) ||
             (net_ctrl_stream_buf[3] != NET_CTRL_FRAME_TYPE_CHANNELS)) {
             net_ctrl_frame_format_err++;
             NetCtrl_StreamConsume(1U);
@@ -214,6 +219,11 @@ static void NetCtrl_ParseFrames(void)
             g_host_target_yaw_cdeg = NetCtrl_ReadLeS16(&payload[NET_CTRL_TARGET_YAW_OFFSET]);
         } else {
             g_host_target_yaw_cdeg = 0;
+        }
+        if (payload_len >= NET_CTRL_PAYLOAD_LEN_V3) {
+            cylinderSelect = NetCtrl_ReadLeS16(&payload[NET_CTRL_CYLINDER_SELECT_OFFSET]);
+        } else {
+            cylinderSelect = 0;
         }
         net_ctrl_last_update_tick = HAL_GetTick();
         net_ctrl_seen_once = 1U;

@@ -72,7 +72,7 @@ typedef struct {
 #define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
 #define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
 #define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
-#define MONITOR_TASK_PERIOD_MS         20U       // 监控打印任务周期(ms)
+#define MONITOR_TASK_PERIOD_MS         50U       // 监控打印任务周期(ms)
 #define NET_CTRL_TIMEOUT_MS            500U      // 上位机网络控制超时阈值(ms)
 #define IR_SENSOR_OFFLINE_TIMEOUT_MS   500U      // 红外传感器离线判断阈值(ms)
 
@@ -128,6 +128,7 @@ volatile uint8_t g_myactuator_zeroing_in_progress = 0U;     // 达妙零点写�
 volatile uint8_t g_myactuator_zero_target_reset_request = 0U; // 达妙零点写入完成后的目标角复位请求，1 表示控制任务需将目标角清零
 /* 上位机下发的目标航向角，单位为 0.01°，由 W5500 解析线程更新。 */
 volatile int16_t g_host_target_yaw_cdeg = 0;
+volatile int16_t cylinderSelect = 0;
 /* 存储气压和温度的全局变量（方便其他任务调用） */
 volatile int32_t g_current_pressure = 0;
 volatile int16_t g_current_temperature = 0;
@@ -381,6 +382,7 @@ static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSou
         AutoControl_ChannelEdgeDetect_Reset(7U);
         state->ch7_sync_trigger_latched = 0U;
         state->chassis_hold_ref_inited = 0U;
+        AutoControl_ResetSuctionRotateByCh9();
 
         if (input_source == RC_INPUT_SOURCE_SAFE) {
             AutoControl_AbortAll();
@@ -418,6 +420,19 @@ static void MotorControl_UpdateMode(RC_InputSource_t input_source)
     }
 }
 
+//选择抽气泵函数，0为两个都控制，1/2分别对应其中一个抽气泵
+static void MotorControl_SetCubeVacuumPump(GPIO_PinState active_state)
+{
+    if (cylinderSelect == 0) {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, active_state);
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, active_state);
+    } else if (cylinderSelect == 1) {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, active_state);
+    } else if (cylinderSelect == 2) {
+        HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, active_state);
+    }
+}
+
 /*
  * 根据当前 MODE 和 ch4 边沿控制 PF 执行器。
  * 方块模式控制 PF3/PF2 抽气泵，武器模式控制 PF1，升降模式控制 PF0。
@@ -429,11 +444,9 @@ static void MotorControl_UpdatePfActuators(void)
 
     if (MODE == MODE_CUBE) {
         if (ch4_edge == AUTO_EDGE_RISING) {
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_SET);
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, GPIO_PIN_SET);
+            MotorControl_SetCubeVacuumPump(GPIO_PIN_SET);
         } else if (ch4_edge == AUTO_EDGE_FALLING) {
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_3, GPIO_PIN_RESET);
-            HAL_GPIO_WritePin(GPIOF, GPIO_PIN_2, GPIO_PIN_RESET);
+            MotorControl_SetCubeVacuumPump(GPIO_PIN_RESET);
         }
     } else if (MODE == MODE_WEAPON) {
         if (ch4_edge == AUTO_EDGE_RISING) {
@@ -518,7 +531,7 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
         } else if (ch6_val == 2) {
             AutoControl_RunTranCubeGrabPose();
         } else if (ch6_val == 3) {
-            AutoControl_RunPutCubeGrabPose();
+            AutoControl_RunHighCubeGrabPose();
         } else if (ch6_val == 4) {
             AutoControl_RunPutCubeGrabPose();
         } else if (ch6_val == 5) {
@@ -854,6 +867,10 @@ void MotorControlTaskFunction(void *argument) {
         MotorControl_UpdateMode(input_source);
         MotorControl_UpdatePfActuators();
         chassis_hold_enable = MotorControl_RunModeActions(&state);
+        AutoControl_UpdateSuctionRotateByCh9(
+            RC_Receive_ch(9),
+            (input_source != RC_INPUT_SOURCE_SAFE) ? 1U : 0U
+        );
 
         Chassis_CalcVelocity(input_source, &chassis_cmd);
         AutoControl_Process();
@@ -1012,28 +1029,39 @@ void SystemMonitorTaskFunction(void *argument)
             //        (int)motor3508_group.motors[1].speed,
             //        (int)motor3508_group.motors[2].speed,
             //        (int)motor3508_group.motors[3].speed);
-                
+            {
+                int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
+                int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;
+                int16_t motor5Actual = motor3508_group.motors[MOTOR_LOGIC_5].speed;
+                int16_t motor6Actual = motor3508_group.motors[MOTOR_LOGIC_6].speed;
+
+                printf("%d,%d,%d,%d\r\n",
+                       (int)motor5Target,
+                       (int)motor6Target,
+                       (int)motor5Actual,
+                       (int)motor6Actual);
+            }
 
 
-            uint32_t now_ms = HAL_GetTick();
-            uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
-                                  ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
-                                  ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
-            int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
-            const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
-                                    "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
-                                    "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
+            // uint32_t now_ms = HAL_GetTick();
+            // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
+            //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+            // uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
+            //                       ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+            // int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
+            // int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
+            // const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
+            //                         "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
+            //                         "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
 
-            printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
-                   (int)ir3_mm, (int)ir6_mm,
-                   (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
-                   (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-                   (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
-                   (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-                   (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
-                   net_state);
+            // printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
+            //        (int)ir3_mm, (int)ir6_mm,
+            //        (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
+            //        (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+            //        (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
+            //        (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+            //        (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
+            //        net_state);
 
         }
 	    osDelay(MONITOR_TASK_PERIOD_MS);

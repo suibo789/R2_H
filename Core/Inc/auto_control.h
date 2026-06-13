@@ -43,6 +43,8 @@ void AutoControl_RunLiftUntilHeightDrop(void);
 void AutoControl_Process(void);
 uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd);
 uint8_t AutoControl_IsMotionRunning(void);
+void AutoControl_ResetSuctionRotateByCh9(void);
+void AutoControl_UpdateSuctionRotateByCh9(int16_t ch9_val, uint8_t enable);
 
 /*
  * 三路达妙单次目标接口：
@@ -60,7 +62,7 @@ void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
                                        float damiao01_target_pos,
                                        float damiao01_max_speed);
 
-/* 方块模式预置姿态接口，内部直接使用 auto_control.c 中定义的三路达妙弧度目标。 */
+/* 方块模式预置姿态接口；吸盘旋转 0x01 已改由 ch9 单独控制。 */
 
 /* 夹取高处方块姿态 */
 void AutoControl_RunHighCubeGrabPose(void);
