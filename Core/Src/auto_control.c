@@ -25,23 +25,23 @@
 #define AUTO_DAMIAO01_CAN_ID            0x01U     /* 吸盘旋转电机 */
 #define AUTO_DAMIAO02_CAN_ID            0x02U     /* 机械臂前后旋转电机*/
 #define AUTO_DAMIAO03_CAN_ID            0x03U     /* 机械臂升降电机 */
-#define AUTO_SUCTION_ROTATE_CH_NEG_TH   (-700)
-#define AUTO_SUCTION_ROTATE_CH_POS_TH   700
-#define AUTO_SUCTION_ROTATE_CH_CENTER_TH 200
-#define AUTO_SUCTION_ROTATE_NEG_POS     (-3.14f)
-#define AUTO_SUCTION_ROTATE_CENTER_POS  0.0f
-#define AUTO_SUCTION_ROTATE_POS_POS     3.14f
-#define AUTO_SUCTION_ROTATE_MAX_SPEED   2.5f
-#define AUTO_SUCTION_ROTATE_POSE_KEEP   100
-#define AUTO_SUCTION_ROTATE_POSE_UNKNOWN 99
-#define AUTO_SUCTION_ROTATE_POSE_NEG    (-1)
-#define AUTO_SUCTION_ROTATE_POSE_CENTER 0
-#define AUTO_SUCTION_ROTATE_POSE_POS    1
-#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 4.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
-#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 8.0f /* 达妙 0x03 默认最大速度(rad/s)*/
+#define AUTO_SUCTION_ROTATE_CH_NEG_TH   (-700)  /* ch9 小于该值时进入负向姿态 */
+#define AUTO_SUCTION_ROTATE_CH_POS_TH   700     /* ch9 大于该值时进入正向姿态 */
+#define AUTO_SUCTION_ROTATE_CH_CENTER_TH 200    /* ch9 在 +/-该值内回初始姿态 */
+#define AUTO_SUCTION_ROTATE_NEG_POS     (-1.57f)/* 负向姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_CENTER_POS  0.0f    /* 初始姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_POS_POS     1.57f   /* 正向姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_MAX_SPEED   2.5f    /* 吸盘旋转最大速度(rad/s) */
+#define AUTO_SUCTION_ROTATE_POSE_KEEP   100     /* 保持区：不下发新目标 */
+#define AUTO_SUCTION_ROTATE_POSE_UNKNOWN 99     /* 未知姿态，用于复位状态 */
+#define AUTO_SUCTION_ROTATE_POSE_NEG    (-1)    /* 负向姿态标记 */
+#define AUTO_SUCTION_ROTATE_POSE_CENTER 0       /* 初始姿态标记 */
+#define AUTO_SUCTION_ROTATE_POSE_POS    1       /* 正向姿态标记 */
+#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 5.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
+#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 3.0f /* 达妙 0x03 默认最大速度(rad/s)*/
 
 // 夹取高处方块姿态：三路达妙目标位置与速度。ok
-#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -13.7f
+#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -13.0f
 #define AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS   -6.28f
 #define AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
