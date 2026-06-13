@@ -782,12 +782,12 @@ static void MotorControl_UpdateID5(void)
 
 /*
  * ID6 按 ID5 的速度环方式工作。
- * 这里直接复用 ID5 当前速度目标。
+ * 这里直接复用 ID5 当前速度目标，但取相反值。
  */
 static void MotorControl_UpdateID6AsID5(void)
 {
     motor3508_group.motors[5].target_speed =
-        motor3508_group.motors[4].target_speed;
+        -motor3508_group.motors[4].target_speed;
 }
 
 /*
