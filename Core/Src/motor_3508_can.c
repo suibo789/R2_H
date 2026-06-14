@@ -61,6 +61,25 @@ typedef struct {
 
 static MYACTUATOR_CAN_State_t g_myactuator = {0};
 
+#define DAMIAO_FEEDBACK_MASTER_ID  0x000U
+#define DAMIAO_FEEDBACK_T_MAX      18.0f
+#define DAMIAO_MOTOR_ID_MAX        15U
+
+typedef struct {
+    volatile uint16_t torque_raw;
+    volatile uint32_t update_ms;
+    volatile uint8_t valid;
+} DAMIAO_CAN_Feedback_t;
+
+typedef struct {
+    float position;
+    float velocity;
+    uint8_t valid;
+} DAMIAO_CAN_Command_t;
+
+static DAMIAO_CAN_Feedback_t g_damiao_feedback[DAMIAO_MOTOR_ID_MAX + 1U] = {0};
+static DAMIAO_CAN_Command_t g_damiao_command[DAMIAO_MOTOR_ID_MAX + 1U] = {0};
+
 static void CAN2_Send_MYACTUATOR_SimpleCmd(uint8_t cmd);
 
 
@@ -225,6 +244,55 @@ uint8_t CAN2_Get_MYACTUATOR_TorqueCurrent(int16_t *torque_current)
     return 1U;
 }
 
+static void DAMIAO_CAN_ParseFeedback(CAN_HandleTypeDef *hcan,
+                                     uint32_t std_id,
+                                     const uint8_t *data,
+                                     uint8_t dlc)
+{
+    uint8_t motor_id;
+
+    if ((hcan != &hcan2) ||
+        (std_id != DAMIAO_FEEDBACK_MASTER_ID) ||
+        (data == NULL) ||
+        (dlc < 6U)) {
+        return;
+    }
+
+    motor_id = data[0] & 0x0FU;
+    if ((motor_id == 0U) || (motor_id > DAMIAO_MOTOR_ID_MAX)) {
+        return;
+    }
+
+    g_damiao_feedback[motor_id].torque_raw =
+        (uint16_t)((((uint16_t)data[4] & 0x0FU) << 8U) | data[5]);
+    g_damiao_feedback[motor_id].update_ms = HAL_GetTick();
+    g_damiao_feedback[motor_id].valid = 1U;
+}
+
+uint8_t CAN2_Get_DAMIAO_Torque(uint8_t motor_id, float *torque_nm, uint32_t *update_ms)
+{
+    uint16_t torque_raw;
+    uint32_t timestamp;
+
+    if ((motor_id == 0U) ||
+        (motor_id > DAMIAO_MOTOR_ID_MAX) ||
+        (g_damiao_feedback[motor_id].valid == 0U)) {
+        return 0U;
+    }
+
+    torque_raw = g_damiao_feedback[motor_id].torque_raw;
+    timestamp = g_damiao_feedback[motor_id].update_ms;
+
+    if (torque_nm != NULL) {
+        *torque_nm = ((float)torque_raw * (2.0f * DAMIAO_FEEDBACK_T_MAX) / 4095.0f)
+                   - DAMIAO_FEEDBACK_T_MAX;
+    }
+    if (update_ms != NULL) {
+        *update_ms = timestamp;
+    }
+    return 1U;
+}
+
 /**
  * @brief  3508电机CAN初始化（配置波特率1Mbps，标准帧，滤波器）
  * @note   需在CubeMX中开启CAN1时钟，或手动使能
@@ -247,6 +315,8 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan) {
         MYACTUATOR_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
         // 解析 4305 comm_can 移植模块回包
         CommCan_ParseRxFrame(hcan, &rx_header, rx_data);
+        // 达妙反馈帧：D4低4位和D5组成12位扭矩值。
+        DAMIAO_CAN_ParseFeedback(hcan, rx_header.StdId, rx_data, rx_header.DLC);
         // IMU回包与3508共用同一接收回调：按绑定的hcan和mst_id过滤
         DMIMU_CAN_ParseFrame(hcan, rx_header.StdId, rx_data, rx_header.DLC);
     }
@@ -635,7 +705,29 @@ void CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(uint16_t can_id, fl
     memcpy(&tx_data[0], &p_des, sizeof(float));
     memcpy(&tx_data[4], &v_des, sizeof(float));
 
+    if ((can_id > 0U) && (can_id <= DAMIAO_MOTOR_ID_MAX)) {
+        g_damiao_command[can_id].position = p_des;
+        g_damiao_command[can_id].velocity = v_des;
+        g_damiao_command[can_id].valid = 1U;
+    }
+
     CAN2_Send_DAMIAO_Frame(ctrl_id, tx_data);
+}
+
+uint8_t CAN2_Refresh_DAMIAO_PositionVelocityCmd(uint8_t motor_id)
+{
+    if ((motor_id == 0U) ||
+        (motor_id > DAMIAO_MOTOR_ID_MAX) ||
+        (g_damiao_command[motor_id].valid == 0U)) {
+        return 0U;
+    }
+
+    CAN2_Send_DAMIAO_AbsolutePosition_ClosedLoop_ControlCmd(
+        motor_id,
+        g_damiao_command[motor_id].position,
+        g_damiao_command[motor_id].velocity
+    );
+    return 1U;
 }
 
 void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id)

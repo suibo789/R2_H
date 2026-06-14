@@ -162,6 +162,8 @@ void CAN2_Send_DAMIAO_SetCurrentPositionAsZeroCmd(uint16_t can_id);             
 void CAN2_Send_DAMIAO_SavePositionZeroToFlashCmd(uint16_t can_id);                                                       // 达妙保存当前位置零点到Flash(FF..FE)
 void CAN2_Send_DAMIAO_SetPIDParamCmd(uint16_t can_id, uint8_t param_index, float param_value, uint8_t save_to_rom);     // 达妙写PID参数(0x31/0x32)
 void CAN2_Send_DAMIAO_EnableCmd(uint16_t can_id);                                                                         // 达妙使能(FF FF FF FF FF FF FF FC)
+uint8_t CAN2_Get_DAMIAO_Torque(uint8_t motor_id, float *torque_nm, uint32_t *update_ms);
+uint8_t CAN2_Refresh_DAMIAO_PositionVelocityCmd(uint8_t motor_id);
 
 /*
  * DM-IMU (CAN) 轻量接口：最小改动接入，支持读取航向角等数据

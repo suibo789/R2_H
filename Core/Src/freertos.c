@@ -72,7 +72,7 @@ typedef struct {
 #define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
 #define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
 #define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
-#define MONITOR_TASK_PERIOD_MS         50U       // 监控打印任务周期(ms)
+#define MONITOR_TASK_PERIOD_MS         20U       // 达妙反馈刷新与打印周期(ms)
 #define NET_CTRL_TIMEOUT_MS            500U      // 上位机网络控制超时阈值(ms)
 #define IR_SENSOR_OFFLINE_TIMEOUT_MS   500U      // 红外传感器离线判断阈值(ms)
 
@@ -1011,60 +1011,78 @@ void Motor4305ZeroTaskFunction(void *argument)
  */
 void SystemMonitorTaskFunction(void *argument)
 {
+    float damiao03_torque_nm;
+    uint32_t damiao03_update_ms;
+    uint32_t damiao03_age_ms;
+    int32_t damiao03_torque_mnm;
+
     (void)argument;
 
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
+        /*
+         * 位置速度模式每收到一次控制帧会返回一次反馈。
+         * 重发0x03最近目标，不改变目标位置，只触发实时反馈。
+         */
+        (void)CAN2_Refresh_DAMIAO_PositionVelocityCmd(DAMIAO03_MOTOR_CAN_ID);
+        osDelay(2U);
 
+        if (CAN2_Get_DAMIAO_Torque(
+                DAMIAO03_MOTOR_CAN_ID,
+                &damiao03_torque_nm,
+                &damiao03_update_ms) != 0U) {
+            damiao03_age_ms = (uint32_t)(HAL_GetTick() - damiao03_update_ms);
+            damiao03_torque_mnm = (int32_t)(damiao03_torque_nm * 1000.0f);
 
-	    /* 当前只打印“距离上次接收数据的间隔”，用于调整超时阈值 */
-{
-            // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
-            //        (int)motor3508_group.motors[0].target_speed,
-            //        (int)motor3508_group.motors[1].target_speed,
-            //        (int)motor3508_group.motors[2].target_speed,
-            //        (int)motor3508_group.motors[3].target_speed,
-            //        (int)motor3508_group.motors[0].speed,
-            //        (int)motor3508_group.motors[1].speed,
-            //        (int)motor3508_group.motors[2].speed,
-            //        (int)motor3508_group.motors[3].speed);
-            {
-                int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
-                int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;
-                int16_t motor5Actual = motor3508_group.motors[MOTOR_LOGIC_5].speed;
-                int16_t motor6Actual = motor3508_group.motors[MOTOR_LOGIC_6].speed;
-
-                printf("%d,%d,%d,%d\r\n",
-                       (int)motor5Target,
-                       (int)motor6Target,
-                       (int)motor5Actual,
-                       (int)motor6Actual);
-            }
-
-
-            // uint32_t now_ms = HAL_GetTick();
-            // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
-            //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            // uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
-            //                       ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-            // int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
-            // int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
-            // const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
-            //                         "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
-            //                         "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
-
-            // printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
-            //        (int)ir3_mm, (int)ir6_mm,
-            //        (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
-            //        (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-            //        (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
-            //        (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-            //        (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
-            //        net_state);
-
+            printf("DM03 torque:%ld mNm, age:%lu ms\r\n",
+                   (long)damiao03_torque_mnm,
+                   (unsigned long)damiao03_age_ms);
+        } else {
+            printf("DM03 torque:no feedback\r\n");
         }
-	    osDelay(MONITOR_TASK_PERIOD_MS);
+
+        // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+        //        (int)motor3508_group.motors[0].target_speed,
+        //        (int)motor3508_group.motors[1].target_speed,
+        //        (int)motor3508_group.motors[2].target_speed,
+        //        (int)motor3508_group.motors[3].target_speed,
+        //        (int)motor3508_group.motors[0].speed,
+        //        (int)motor3508_group.motors[1].speed,
+        //        (int)motor3508_group.motors[2].speed,
+        //        (int)motor3508_group.motors[3].speed);
+
+        // int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
+        // int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;
+        // int16_t motor5Actual = motor3508_group.motors[MOTOR_LOGIC_5].speed;
+        // int16_t motor6Actual = motor3508_group.motors[MOTOR_LOGIC_6].speed;
+        // printf("%d,%d,%d,%d\r\n",
+        //        (int)motor5Target,
+        //        (int)motor6Target,
+        //        (int)motor5Actual,
+        //        (int)motor6Actual);
+
+        // uint32_t now_ms = HAL_GetTick();
+        // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
+        //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+        // uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
+        //                       ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+        // int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
+        // int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
+        // const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
+        //                         "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
+        //                         "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
+
+        // printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
+        //        (int)ir3_mm, (int)ir6_mm,
+        //        (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
+        //        (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+        //        (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
+        //        (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+        //        (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
+        //        net_state);
+
+        osDelay(MONITOR_TASK_PERIOD_MS);
   }
   /* USER CODE END SystemMonitorTaskFunction */
 }
