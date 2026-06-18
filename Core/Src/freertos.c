@@ -1011,46 +1011,46 @@ void Motor4305ZeroTaskFunction(void *argument)
  */
 void SystemMonitorTaskFunction(void *argument)
 {
-    float damiao03_torque_nm;
-    uint32_t damiao03_update_ms;
-    uint32_t damiao03_age_ms;
-    int32_t damiao03_torque_mnm;
+//     float damiao03_torque_nm;
+//     uint32_t damiao03_update_ms;
+//     uint32_t damiao03_age_ms;
+//     int32_t damiao03_torque_mnm;
 
     (void)argument;
 
   /* USER CODE BEGIN SystemMonitorTaskFunction */
   for(;;)
   {
-        /*
-         * 位置速度模式每收到一次控制帧会返回一次反馈。
-         * 重发0x03最近目标，不改变目标位置，只触发实时反馈。
-         */
-        // (void)CAN2_Refresh_DAMIAO_PositionVelocityCmd(DAMIAO03_MOTOR_CAN_ID);
-        // osDelay(2U);
+//         /*
+//          * 位置速度模式每收到一次控制帧会返回一次反馈。
+//          * 重发0x03最近目标，不改变目标位置，只触发实时反馈。
+//          */
+//         (void)CAN2_Refresh_DAMIAO_PositionVelocityCmd(DAMIAO03_MOTOR_CAN_ID);
+//         osDelay(2U);
 
-        // if (CAN2_Get_DAMIAO_Torque(
-        //         DAMIAO03_MOTOR_CAN_ID,
-        //         &damiao03_torque_nm,
-        //         &damiao03_update_ms) != 0U) {
-        //     damiao03_age_ms = (uint32_t)(HAL_GetTick() - damiao03_update_ms);
-        //     damiao03_torque_mnm = (int32_t)(damiao03_torque_nm * 1000.0f);
+//         if (CAN2_Get_DAMIAO_Torque(
+//                 DAMIAO03_MOTOR_CAN_ID,
+//                 &damiao03_torque_nm,
+//                 &damiao03_update_ms) != 0U) {
+//             damiao03_age_ms = (uint32_t)(HAL_GetTick() - damiao03_update_ms);
+//             damiao03_torque_mnm = (int32_t)(damiao03_torque_nm * 1000.0f);
 
-        //     printf("DM03 torque:%ld mNm, age:%lu ms\r\n",
-        //            (long)damiao03_torque_mnm,
-        //            (unsigned long)damiao03_age_ms);
-        // } else {
-        //     printf("DM03 torque:no feedback\r\n");
-        // }
+//             printf("DM03 torque:%ld mNm, age:%lu ms\r\n",
+//                    (long)damiao03_torque_mnm,
+//                    (unsigned long)damiao03_age_ms);
+//         } else {
+//             printf("DM03 torque:no feedback\r\n");
+//         }
 
-        // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
-        //        (int)motor3508_group.motors[0].target_speed,
-        //        (int)motor3508_group.motors[1].target_speed,
-        //        (int)motor3508_group.motors[2].target_speed,
-        //        (int)motor3508_group.motors[3].target_speed,
-        //        (int)motor3508_group.motors[0].speed,
-        //        (int)motor3508_group.motors[1].speed,
-        //        (int)motor3508_group.motors[2].speed,
-        //        (int)motor3508_group.motors[3].speed);
+        printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+               (int)motor3508_group.motors[0].target_speed,
+               (int)motor3508_group.motors[1].target_speed,
+               (int)motor3508_group.motors[2].target_speed,
+               (int)motor3508_group.motors[3].target_speed,
+               (int)motor3508_group.motors[0].speed,
+               (int)motor3508_group.motors[1].speed,
+              (int)-motor3508_group.motors[2].speed,
+               (int)motor3508_group.motors[3].speed);
 
         // int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
         // int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;
