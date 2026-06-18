@@ -3,6 +3,9 @@
 
 #include "main.h"
 
+#define MOTOR4305_CAN_ID 0x04U
+#define MOTOR4305_CAN_REPLY_ID (0x100U | MOTOR4305_CAN_ID)
+
 typedef struct
 {
     CAN_RxHeaderTypeDef RxHead;
@@ -139,7 +142,7 @@ void CommCan_SysMotorResetFault(uint16_t dev_addr);
  * 设置电机当前位置为零点。
  *
  * dev_addr:
- *   CAN 标准帧设备 ID，范围 0x000~0x7FF；当前 4305 使用 MOTOR4305_CAN_ID(0x03)。
+ *   CAN 标准帧设备 ID，范围 0x000~0x7FF；当前 4305 使用 MOTOR4305_CAN_ID(0x04)。
  *
  * 功能:
  *   发送 0xB1 命令，让 4305 将“当前机械位置”记录为后续绝对位置控制的 0 度位置。
@@ -167,7 +170,7 @@ void CommCan_SetAbsPosition_Count(uint16_t dev_addr, int32_t target_pos);
  * 按“角度 + 最大速度”执行 4305 绝对位置控制。
  *
  * dev_addr:
- *   CAN 标准帧设备 ID，范围 0x000~0x7FF；当前 4305 使用 MOTOR4305_CAN_ID(0x03)。
+ *   CAN 标准帧设备 ID，范围 0x000~0x7FF；当前 4305 使用 MOTOR4305_CAN_ID(0x04)。
  *
  * target_deg:
  *   目标绝对角度，单位为度，可正可负。0 度对应最近一次

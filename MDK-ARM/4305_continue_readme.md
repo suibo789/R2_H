@@ -41,7 +41,7 @@
 关键定义：
 
 ```c
-#define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
+#define MOTOR4305_CAN_ID               0x04U     // 4305 标准帧 ID
 ```
 
 当前任务：
@@ -118,7 +118,7 @@ CommCan_ParseRxFrame(hcan, &rx_header, rx_data);
 当前 4305 使用：
 
 - CAN 总线：CAN2
-- 标准帧 ID：`0x03`
+- 标准帧 ID：`0x04`
 
 ## 已清理内容
 

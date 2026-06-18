@@ -175,7 +175,7 @@ void CommCan_SysMotorResetFault(uint16_t dev_addr)
 
 /*
  * 设置当前位置为零点。
- * dev_addr 为 CAN 标准帧设备 ID，当前 4305 使用 0x03。
+ * dev_addr 为 CAN 标准帧设备 ID，当前 4305 使用 MOTOR4305_CAN_ID。
  * 该函数只发送零点写入命令，不会让电机转动。
  */
 void CommCan_SetZeroByCurrentRawAngle(uint16_t dev_addr)
@@ -349,7 +349,8 @@ void CommCan_ParseRxFrame(CAN_HandleTypeDef *canHandle,
         return;
     }
 
-    if ((rxHeader->StdId != 0x03U) && (rxHeader->StdId != 0x103U)) {
+    if ((rxHeader->StdId != MOTOR4305_CAN_ID) &&
+        (rxHeader->StdId != MOTOR4305_CAN_REPLY_ID)) {
         return;
     }
 

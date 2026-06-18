@@ -69,7 +69,6 @@ typedef struct {
 
 #define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
 #define DM_INIT_DELAY_MS               500U      // 上电后延迟触发达妙零点保持(ms)
-#define MOTOR4305_CAN_ID               0x03U     // 4305 标准帧 ID
 #define CONTROL_TASK_PERIOD_MS         10U       // 电机控制任务周期(ms)
 #define COMM_TASK_PERIOD_MS            10U       // 通信任务周期(ms)
 #define MONITOR_TASK_PERIOD_MS         20U       // 达妙反馈刷新与打印周期(ms)
@@ -262,15 +261,16 @@ void MX_FREERTOS_Init(void) {
   PressureSensorTaskHandle = osThreadNew(PressureSensorTaskFunction, NULL, &PressureSensorTask_attributes);
 
   /* 达妙上电自动零点保持任务 */
-  DMTaskHandle = NULL;
-//   DMTaskHandle = osThreadNew(DMTaskFunction, NULL, &DMTask_attributes);
+//   DMTaskHandle = NULL;
+  DMTaskHandle = osThreadNew(DMTaskFunction, NULL, &DMTask_attributes);
 
   /* 使能手动零点设置任务：ch8 上升到 3 时写入达妙 0x01/0x02/0x03 当前位置零点。 */
-  MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
-    // MyActDamiaoZeroTaskHandle = NULL;
+//   MyActDamiaoZeroTaskHandle = osThreadNew(MyActDamiaoZeroTaskFunction, NULL, &MyActDamiaoZeroTask_attributes);
+    MyActDamiaoZeroTaskHandle = NULL;
 
   /* 4305 手动零点设置任务：ch8 上升到 3 时写当前位置为零点。 */
-  Motor4305ZeroTaskHandle = NULL;// osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
+  Motor4305ZeroTaskHandle = NULL;
+//  osThreadNew(Motor4305ZeroTaskFunction, NULL, &Motor4305ZeroTask_attributes);
   /* USER CODE BEGIN RTOS_THREADS */
   /* 可在这里添加其它线程 */
   /* USER CODE END RTOS_THREADS */
@@ -556,9 +556,9 @@ static void MotorControl_RunWeaponMode(MotorControlState *state)
     }
 
     if (ch1_val > 0) {
-        CommCan_SetAbsPosition_Degree(0x03,96,90);
+        CommCan_SetAbsPosition_Degree(MOTOR4305_CAN_ID,0,90);
     } else if (ch1_val < 0) {
-        CommCan_SetAbsPosition_Degree(0x03,6,90);
+        CommCan_SetAbsPosition_Degree(MOTOR4305_CAN_ID,-90,90);
     }
 }
 
@@ -1042,15 +1042,15 @@ void SystemMonitorTaskFunction(void *argument)
 //             printf("DM03 torque:no feedback\r\n");
 //         }
 
-        printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
-               (int)motor3508_group.motors[0].target_speed,
-               (int)motor3508_group.motors[1].target_speed,
-               (int)motor3508_group.motors[2].target_speed,
-               (int)motor3508_group.motors[3].target_speed,
-               (int)motor3508_group.motors[0].speed,
-               (int)motor3508_group.motors[1].speed,
-              (int)-motor3508_group.motors[2].speed,
-               (int)motor3508_group.motors[3].speed);
+        // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+        //        (int)motor3508_group.motors[0].target_speed,
+        //        (int)motor3508_group.motors[1].target_speed,
+        //        (int)motor3508_group.motors[2].target_speed,
+        //        (int)motor3508_group.motors[3].target_speed,
+        //        (int)motor3508_group.motors[0].speed,
+        //        (int)motor3508_group.motors[1].speed,
+        //       (int)-motor3508_group.motors[2].speed,
+        //        (int)motor3508_group.motors[3].speed);
 
         // int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
         // int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;

@@ -14,7 +14,7 @@
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
 #define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
-#define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机负向半速，自动抬升流程使用 */
+#define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机半速，自动抬升流程使用 */
 #define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       -450      /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
@@ -492,7 +492,7 @@ void AutoControl_AbortAll(void)
 void AutoControl_Process(void)
 {
     const int16_t chassis_back_speed = -500; /* 底盘倒退速度，约为满速的 1/10 */
-    const int16_t id5_half_pos_speed = 1150; /* 下楼时 ID5 小轮电机正向速度 */
+    const int16_t id5_half_pos_speed = -1150; /* 下楼时 ID5 小轮电机速度 */
     uint32_t now = HAL_GetTick();
     s_chassis_speed_cmd_active = 0U;
     s_chassis_speed_cmd = 0;
