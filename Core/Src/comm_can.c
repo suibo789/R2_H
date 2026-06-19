@@ -14,6 +14,8 @@
 #define POSITION_COUNTS_PER_REV 16384.0f
 #define DEGREES_PER_REV         360.0f
 #define COMM_CAN_TX_TIMEOUT_MS  1U
+#define COMM_CAN_DEFAULT_RX_ID  0x04U
+#define COMM_CAN_REPLY_ID_FLAG  0x100U
 
 float pos_max = POS_MAX_Default;
 float vel_max = VEL_MAX_DEFAULT;
@@ -22,6 +24,8 @@ float t_max = T_MAX_DEFAULT;
 _CAN_Para_t MOTOR4305_CANBACK_DATA;
 CanRxMessage_t CanRxMessage;
 uint8_t canTxBuf[8] = {0};
+
+static uint16_t s_comm_can_rx_dev_id = COMM_CAN_DEFAULT_RX_ID;
 
 static void _Transmit(CAN_HandleTypeDef *canHandle,
                       uint16_t dev_id,
@@ -68,6 +72,11 @@ void CommCan_Init(void)
         HAL_CAN_Start(CAN_POINTER_COMM);
     }
     HAL_CAN_ActivateNotification(CAN_POINTER_COMM, CAN_IT_RX_FIFO0_MSG_PENDING);
+}
+
+void CommCan_SetRxDeviceId(uint16_t dev_addr)
+{
+    s_comm_can_rx_dev_id = (uint16_t)(dev_addr & 0x07FFU);
 }
 
 static uint8_t _WaitTxMailboxFree(CAN_HandleTypeDef *canHandle)
@@ -175,7 +184,7 @@ void CommCan_SysMotorResetFault(uint16_t dev_addr)
 
 /*
  * 设置当前位置为零点。
- * dev_addr 为 CAN 标准帧设备 ID，当前 4305 使用 MOTOR4305_CAN_ID。
+ * dev_addr 为 CAN 标准帧设备 ID。
  * 该函数只发送零点写入命令，不会让电机转动。
  */
 void CommCan_SetZeroByCurrentRawAngle(uint16_t dev_addr)
@@ -344,13 +353,18 @@ void CommCan_ParseRxFrame(CAN_HandleTypeDef *canHandle,
                           const uint8_t rxData[8])
 {
     uint8_t rx_cmd = 0;
+    uint16_t rx_dev_id;
+    uint16_t rx_reply_id;
 
     if ((canHandle != CAN_POINTER_COMM) || (rxHeader == NULL) || (rxData == NULL)) {
         return;
     }
 
-    if ((rxHeader->StdId != MOTOR4305_CAN_ID) &&
-        (rxHeader->StdId != MOTOR4305_CAN_REPLY_ID)) {
+    rx_dev_id = s_comm_can_rx_dev_id;
+    rx_reply_id = (uint16_t)(COMM_CAN_REPLY_ID_FLAG | rx_dev_id);
+
+    if ((rxHeader->StdId != rx_dev_id) &&
+        (rxHeader->StdId != rx_reply_id)) {
         return;
     }
 

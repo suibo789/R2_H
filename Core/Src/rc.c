@@ -281,7 +281,7 @@ uint32_t RC_GetRcAgeMs(void)
     return (uint32_t)(HAL_GetTick() - rc_last_update_tick);
 }
 
-/* 接收网口通道并写入 NET 缓冲，再参与仲裁 */
+/* 接收网口通道并写入 NET 缓冲，再参与仲裁；NET 摇杆量不做死区处理。 */
 void RC_NetControl_UpdateChannels(const int16_t *channels, uint8_t count)
 {
     uint8_t i;
@@ -293,7 +293,7 @@ void RC_NetControl_UpdateChannels(const int16_t *channels, uint8_t count)
     for (i = 0U; i < 4U; i++) {
         int16_t stick = RC_ClampS16(channels[i], -992, 992);
         net_ch_or[i] = stick;
-        net_ch[i] = RC_ApplyStickDeadband(stick);
+        net_ch[i] = stick;
     }
 
     for (i = 4U; i < 10U; i++) {

@@ -66,6 +66,7 @@ typedef struct {
 #define DAMIAO01_MOTOR_CAN_ID          0x01U     // 吸盘旋转达妙电机 CAN 标准帧 ID
 #define DAMIAO02_MOTOR_CAN_ID          0x02U     // 机械臂前后旋转达妙电机 CAN 标准帧 ID
 #define DAMIAO03_MOTOR_CAN_ID          0x03U     // 机械臂升降达妙电机 CAN 标准帧 ID
+#define MOTOR4305_CAN_ID               0x04U     // 4305 电机 CAN 标准帧 ID
 
 #define DAMIAO_ZERO_MAX_SPEED          5.0f      // 达妙回零最大速度(rad/s)
 #define DM_INIT_DELAY_MS               500U      // 上电后延迟触发达妙零点保持(ms)
@@ -230,6 +231,7 @@ void MX_FREERTOS_Init(void); /* 满足 MISRA C 2004 规则 8.1 的显式声明 *
  */
 void MX_FREERTOS_Init(void) {
   /* USER CODE BEGIN Init */
+  CommCan_SetRxDeviceId(MOTOR4305_CAN_ID);
 
   /* USER CODE END Init */
 
