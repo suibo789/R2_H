@@ -68,7 +68,7 @@ void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
 void AutoControl_RunHighCubeGrabPose(void);
 /* 夹取低处方块姿态 */
 void AutoControl_RunLowCubeGrabPose(void);
-/* 放置方块到存储结构姿态 */
+/* 侧吸姿态 */
 void AutoControl_RunPutCubeGrabPose(void);
 /* 吸取与放置之间的过渡姿态 */
 void AutoControl_RunTranCubeGrabPose(void);

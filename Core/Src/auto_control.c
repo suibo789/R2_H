@@ -15,7 +15,7 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
 #define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
 #define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机半速，自动抬升流程使用 */
-#define AUTO_CYLINDER_SETTLE_MS     750U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
+#define AUTO_CYLINDER_SETTLE_MS     1300U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       -450      /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
 
@@ -25,25 +25,30 @@
 #define AUTO_DAMIAO01_CAN_ID            0x01U     /* 吸盘旋转电机 */
 #define AUTO_DAMIAO02_CAN_ID            0x02U     /* 机械臂前后旋转电机*/
 #define AUTO_DAMIAO03_CAN_ID            0x03U     /* 机械臂升降电机 */
-#define AUTO_SUCTION_ROTATE_CH_NEG_TH   (-700)  /* ch9 小于该值时进入负向姿态 */
-#define AUTO_SUCTION_ROTATE_CH_POS_TH   700     /* ch9 大于该值时进入正向姿态 */
-#define AUTO_SUCTION_ROTATE_CH_CENTER_TH 200    /* ch9 在 +/-该值内回初始姿态 */
-#define AUTO_SUCTION_ROTATE_NEG_POS     (-1.57f)/* 负向姿态目标位置(rad) */
-#define AUTO_SUCTION_ROTATE_CENTER_POS  0.0f    /* 初始姿态目标位置(rad) */
-#define AUTO_SUCTION_ROTATE_POS_POS     1.57f   /* 正向姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_CH_EXTRA_NEG_TH   (-700)  /* ch9 -800档：比负向姿态继续多转90度 */
+#define AUTO_SUCTION_ROTATE_CH_NEG_LOW_TH     (-500)  /* ch9 -200~-500档：负向姿态 */
+#define AUTO_SUCTION_ROTATE_CH_NEG_HIGH_TH    (-200)
+#define AUTO_SUCTION_ROTATE_CH_CENTER_LOW_TH  200     /* ch9 200~500档：初始姿态 */
+#define AUTO_SUCTION_ROTATE_CH_CENTER_HIGH_TH 500
+#define AUTO_SUCTION_ROTATE_CH_POS_TH         700     /* ch9 +800档：正向姿态 */
+#define AUTO_SUCTION_ROTATE_EXTRA_NEG_POS     (-3.14f)/* 负向姿态再多90度目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_NEG_POS           (-1.57f)/* 负向姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_CENTER_POS        0.0f    /* 初始姿态目标位置(rad) */
+#define AUTO_SUCTION_ROTATE_POS_POS           1.57f   /* 正向姿态目标位置(rad) */
 #define AUTO_SUCTION_ROTATE_MAX_SPEED   2.5f    /* 吸盘旋转最大速度(rad/s) */
 #define AUTO_SUCTION_ROTATE_POSE_KEEP   100     /* 保持区：不下发新目标 */
 #define AUTO_SUCTION_ROTATE_POSE_UNKNOWN 99     /* 未知姿态，用于复位状态 */
+#define AUTO_SUCTION_ROTATE_POSE_EXTRA_NEG (-2) /* 负向姿态再多90度标记 */
 #define AUTO_SUCTION_ROTATE_POSE_NEG    (-1)    /* 负向姿态标记 */
 #define AUTO_SUCTION_ROTATE_POSE_CENTER 0       /* 初始姿态标记 */
 #define AUTO_SUCTION_ROTATE_POSE_POS    1       /* 正向姿态标记 */
-#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 5.0f  /* 达妙 0x02 默认最大速度(rad/s)*/
-#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 3.0f /* 达妙 0x03 默认最大速度(rad/s)*/
+#define AUTO_DAMIAO02_DEFAULT_MAX_SPEED 3.3f  /* 达妙 0x02 默认最大速度(rad/s)*/
+#define AUTO_DAMIAO03_DEFAULT_MAX_SPEED 12.0f /* 达妙 0x03 默认最大速度(rad/s)*/
 
 // 夹取高处方块姿态：三路达妙目标位置与速度。ok
-#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -13.0f
+#define AUTO_CUBE_HIGH_DAMIAO03_TARGET_POS   -24.5f
 #define AUTO_CUBE_HIGH_DAMIAO03_MAX_SPEED    AUTO_DAMIAO03_DEFAULT_MAX_SPEED
-#define AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS   -6.28f
+#define AUTO_CUBE_HIGH_DAMIAO02_TARGET_POS   -6.30f
 #define AUTO_CUBE_HIGH_DAMIAO02_MAX_SPEED    AUTO_DAMIAO02_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_HIGH_DAMIAO01_TARGET_POS   0.0f
 #define AUTO_CUBE_HIGH_DAMIAO01_MAX_SPEED    2.5f
@@ -51,18 +56,18 @@
 // 夹取低处方块姿态：三路达妙目标位置与速度。ok
 #define AUTO_CUBE_LOW_DAMIAO03_TARGET_POS    0.0f
 #define AUTO_CUBE_LOW_DAMIAO03_MAX_SPEED     AUTO_DAMIAO03_DEFAULT_MAX_SPEED
-#define AUTO_CUBE_LOW_DAMIAO02_TARGET_POS    -6.28f
+#define AUTO_CUBE_LOW_DAMIAO02_TARGET_POS    -6.15f
 #define AUTO_CUBE_LOW_DAMIAO02_MAX_SPEED     AUTO_DAMIAO02_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_LOW_DAMIAO01_TARGET_POS    0.0f
 #define AUTO_CUBE_LOW_DAMIAO01_MAX_SPEED     2.5f
 
-// 放置方块姿态：三路达妙目标位置与速度。(不使用)
-#define AUTO_CUBE_PUT_DAMIAO03_TARGET_POS    -3.14f
-#define AUTO_CUBE_PUT_DAMIAO03_MAX_SPEED     AUTO_DAMIAO03_DEFAULT_MAX_SPEED
-#define AUTO_CUBE_PUT_DAMIAO02_TARGET_POS    0.0f
-#define AUTO_CUBE_PUT_DAMIAO02_MAX_SPEED     AUTO_DAMIAO02_DEFAULT_MAX_SPEED
-#define AUTO_CUBE_PUT_DAMIAO01_TARGET_POS    3.14f
-#define AUTO_CUBE_PUT_DAMIAO01_MAX_SPEED     2.5f
+// 侧吸姿态：三路达妙目标位置与速度。
+#define AUTO_CUBE_LATERAL_DAMIAO03_TARGET_POS    -20.04f
+#define AUTO_CUBE_LATERAL_DAMIAO03_MAX_SPEED     AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_LATERAL_DAMIAO02_TARGET_POS    -6.18f
+#define AUTO_CUBE_LATERAL_DAMIAO02_MAX_SPEED     AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_LATERAL_DAMIAO01_TARGET_POS    0.0f
+#define AUTO_CUBE_LATERAL_DAMIAO01_MAX_SPEED     2.5f
 
 // 吸取与放置之间的过渡姿态：三路达妙目标位置与速度。ok
 #define AUTO_CUBE_TRAN_DAMIAO03_TARGET_POS   -3.14f
@@ -81,7 +86,7 @@
 #define AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED    3.6f
 
 // 放中间方块姿态：三路达妙目标位置与速度。未完善
-#define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS -14.5f
 #define AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
@@ -313,24 +318,37 @@ void AutoControl_RunDamiaoSyncToTarget(float damiao03_target_pos,
 
 static int8_t AutoControl_GetSuctionRotatePose(int16_t ch9_val)
 {
-    if (ch9_val < AUTO_SUCTION_ROTATE_CH_NEG_TH)
-    {
-        return AUTO_SUCTION_ROTATE_POSE_NEG;
-    }
     if (ch9_val > AUTO_SUCTION_ROTATE_CH_POS_TH)
     {
         return AUTO_SUCTION_ROTATE_POSE_POS;
     }
-    if ((ch9_val >= -AUTO_SUCTION_ROTATE_CH_CENTER_TH) &&
-        (ch9_val <= AUTO_SUCTION_ROTATE_CH_CENTER_TH))
+
+    if ((ch9_val >= AUTO_SUCTION_ROTATE_CH_CENTER_LOW_TH) &&
+        (ch9_val <= AUTO_SUCTION_ROTATE_CH_CENTER_HIGH_TH))
     {
         return AUTO_SUCTION_ROTATE_POSE_CENTER;
     }
+
+    if ((ch9_val >= AUTO_SUCTION_ROTATE_CH_NEG_LOW_TH) &&
+        (ch9_val <= AUTO_SUCTION_ROTATE_CH_NEG_HIGH_TH))
+    {
+        return AUTO_SUCTION_ROTATE_POSE_NEG;
+    }
+
+    if (ch9_val < AUTO_SUCTION_ROTATE_CH_EXTRA_NEG_TH)
+    {
+        return AUTO_SUCTION_ROTATE_POSE_EXTRA_NEG;
+    }
+
     return AUTO_SUCTION_ROTATE_POSE_KEEP;
 }
 
 static float AutoControl_GetSuctionRotateTarget(int8_t pose)
 {
+    if (pose == AUTO_SUCTION_ROTATE_POSE_EXTRA_NEG)
+    {
+        return AUTO_SUCTION_ROTATE_EXTRA_NEG_POS;
+    }
     if (pose == AUTO_SUCTION_ROTATE_POSE_NEG)
     {
         return AUTO_SUCTION_ROTATE_NEG_POS;
@@ -410,15 +428,15 @@ void AutoControl_RunLowCubeGrabPose(void)
 
 void AutoControl_RunPutCubeGrabPose(void)
 {
-    /* 放置方块到存储结构姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
+    /* 侧吸姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
     AutoControl_SendDamiaoTargetsOnce(
-        AUTO_CUBE_PUT_DAMIAO03_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO03_MAX_SPEED,
-        AUTO_CUBE_PUT_DAMIAO02_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO02_MAX_SPEED,
+        AUTO_CUBE_LATERAL_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_LATERAL_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_LATERAL_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_LATERAL_DAMIAO02_MAX_SPEED,
         0U,
-        AUTO_CUBE_PUT_DAMIAO01_TARGET_POS,
-        AUTO_CUBE_PUT_DAMIAO01_MAX_SPEED
+        AUTO_CUBE_LATERAL_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_LATERAL_DAMIAO01_MAX_SPEED
     );
 }
 

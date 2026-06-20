@@ -533,7 +533,7 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
         } else if (ch6_val == 2) {
             AutoControl_RunHighCubeGrabPose();
         } else if (ch6_val == 3) {
-            AutoControl_RunLowCubeGrabPose();
+            AutoControl_RunPUTmidCubeGrabPose();
         } else if (ch6_val == 4) {
 
         } else if (ch6_val == 5) {
@@ -1044,15 +1044,15 @@ void SystemMonitorTaskFunction(void *argument)
 //             printf("DM03 torque:no feedback\r\n");
 //         }
 
-        // printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
-        //        (int)motor3508_group.motors[0].target_speed,
-        //        (int)motor3508_group.motors[1].target_speed,
-        //        (int)motor3508_group.motors[2].target_speed,
-        //        (int)motor3508_group.motors[3].target_speed,
-        //        (int)motor3508_group.motors[0].speed,
-        //        (int)motor3508_group.motors[1].speed,
-        //       (int)-motor3508_group.motors[2].speed,
-        //        (int)motor3508_group.motors[3].speed);
+        printf("t1:%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+               (int)motor3508_group.motors[0].target_speed,
+               (int)motor3508_group.motors[1].target_speed,
+               (int)motor3508_group.motors[2].target_speed,
+               (int)motor3508_group.motors[3].target_speed,
+               (int)motor3508_group.motors[0].speed,
+               (int)motor3508_group.motors[1].speed,
+               (int)motor3508_group.motors[2].speed,
+               (int)motor3508_group.motors[3].speed);
 
         // int16_t motor5Target = motor3508_group.motors[MOTOR_LOGIC_5].target_speed;
         // int16_t motor6Target = motor3508_group.motors[MOTOR_LOGIC_6].target_speed;
@@ -1064,25 +1064,25 @@ void SystemMonitorTaskFunction(void *argument)
         //        (int)motor5Actual,
         //        (int)motor6Actual);
 
-        uint32_t now_ms = HAL_GetTick();
-        uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
-                              ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-        uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
-                              ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
-        int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
-        int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
-        const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
-                                "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
-                                "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
+        // uint32_t now_ms = HAL_GetTick();
+        // uint8_t ir3_online = ((tinyf3_last_update_ms != 0U) &&
+        //                       ((uint32_t)(now_ms - tinyf3_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+        // uint8_t ir6_online = ((tinyf6_last_update_ms != 0U) &&
+        //                       ((uint32_t)(now_ms - tinyf6_last_update_ms) <= IR_SENSOR_OFFLINE_TIMEOUT_MS)) ? 1U : 0U;
+        // int16_t ir3_mm = (ir3_online != 0U) ? (int16_t)tinyf3_distance : -1;
+        // int16_t ir6_mm = (ir6_online != 0U) ? (int16_t)tinyf6_distance : -1;
+        // const char *net_state = ((W5500_Present != 0U) && (S0_State == (S_INIT | S_CONN))) ?
+        //                         "\xE5""\xB7""\xB2""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5" :
+        //                         "\xE6""\x9C""\xAA""\xE8""\xBF""\x9E""\xE6""\x8E""\xA5";
 
-        printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
-               (int)ir3_mm, (int)ir6_mm,
-               (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
-               (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
-               (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
-               (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
-               (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
-               net_state);
+        // printf("ir:%d,%d ch:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d net:%s\r\n",
+        //        (int)ir3_mm, (int)ir6_mm,
+        //        (int)RC_Receive_ch(0), (int)RC_Receive_ch(1),
+        //        (int)RC_Receive_ch(2), (int)RC_Receive_ch(3),
+        //        (int)RC_Receive_ch(4), (int)RC_Receive_ch(5),
+        //        (int)RC_Receive_ch(6), (int)RC_Receive_ch(7),
+        //        (int)RC_Receive_ch(8), (int)RC_Receive_ch(9),
+        //        net_state);
 
         osDelay(MONITOR_TASK_PERIOD_MS);
   }

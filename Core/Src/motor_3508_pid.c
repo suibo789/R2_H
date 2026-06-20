@@ -24,9 +24,9 @@ void Motor3508_PID_Init(void) {
     float angle_kp = 4.8f, angle_ki = 0.0f, angle_kd = 0.10f;
 
     // 底盘电机(ID1-ID4)速度环专用参数，数组顺序对应ID1、ID2、ID3、ID4。
-    float chassis_speed_kp[4] = {13.0f, 12.5f, 10.0f, 14.0f};
-    float chassis_speed_ki[4] = {0.15f, 0.15f, 0.05f, 0.10f};
-    float chassis_speed_kd[4] = {0.05f, 0.15f, 0.10f, 0.10f};
+    float chassis_speed_kp[4] = {13.0f, 12.5f, 13.0f, 14.5f};
+    float chassis_speed_ki[4] = {0.19f, 0.18f, 0.12f, 0.13f};
+    float chassis_speed_kd[4] = {0.00f, 0.00f, 0.00f, 0.00f};
     float chassis_speed_max_iout[4] = {1000.0f, 1000.0f, 1000.0f, 1000.0f};
     float chassis_speed_max_out[4] = {
         MOTOR_CAN_CMD_MAX,
