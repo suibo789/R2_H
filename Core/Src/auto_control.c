@@ -15,7 +15,7 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
 #define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
 #define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机半速，自动抬升流程使用 */
-#define AUTO_CYLINDER_SETTLE_MS     1300U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
+#define AUTO_CYLINDER_SETTLE_MS     1150U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       -450      /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
 
@@ -185,7 +185,7 @@ static void AutoControl_SendDamiaoTargetsOnce(float damiao03_target_pos,
 static void AutoControl_SetChassisSpeedCmd(int16_t speed_cmd)
 {
     s_chassis_speed_cmd = speed_cmd;
-    s_chassis_speed_cmd_active = (speed_cmd == 0) ? 0U : 1U;
+    s_chassis_speed_cmd_active = 1U;
 }
 
 uint8_t AutoControl_GetChassisSpeedCmd(int16_t *speed_cmd)
@@ -286,6 +286,7 @@ void AutoControl_RunDownstairs(void)
     {
         return;
     }
+    motor3508_group.motors[4].target_speed = 0;
     s_down_state = AUTO_DOWN_WAIT_LOW;
 }
 
@@ -571,19 +572,24 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_BACKING:
-            /* 下楼倒退阶段，每个周期持续保持底盘倒退速度。 */
-            AutoControl_SetChassisSpeedCmd(chassis_back_speed);
+            /* 下楼倒退阶段；红外进入高位区域时立即停住底盘。 */
             if (tinyf6_distance > AUTO_HEIGHT_START_MM)
             {
+                AutoControl_SetChassisSpeedCmd(0);
                 HAL_GPIO_WritePin(GPIOF, GPIO_PIN_0, GPIO_PIN_SET);
                 s_down_state_tick = now;
                 s_down_state = AUTO_DOWN_WAIT_CYL_SETTLE;
+            }
+            else
+            {
+                AutoControl_SetChassisSpeedCmd(chassis_back_speed);
             }
             break;
 
         case AUTO_DOWN_WAIT_CYL_SETTLE:
             /* 与上楼共用同一个上下楼梯气缸(PF0)建立时间：拉高后先等待，再进入后续动作。 */
-            AutoControl_SetChassisSpeedCmd(chassis_back_speed);
+            AutoControl_SetChassisSpeedCmd(0);
+            motor3508_group.motors[4].target_speed = 0;
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
                 motor3508_group.motors[4].target_speed = id5_half_pos_speed;
@@ -592,8 +598,8 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_WAIT_STOP:
-            /* 等待停止条件期间，持续保持“底盘倒退 + ID5 小轮正向半速”。 */
-            AutoControl_SetChassisSpeedCmd(chassis_back_speed);
+            /* 等待停止条件期间，底盘保持停止，只让 ID5 小轮动作。 */
+            AutoControl_SetChassisSpeedCmd(0);
             motor3508_group.motors[4].target_speed = id5_half_pos_speed;
             if (tinyf3_distance > 250U)
             {
