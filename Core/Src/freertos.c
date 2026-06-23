@@ -526,19 +526,33 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
     if ((ch7_val == 3) && (state->ch7_sync_trigger_latched == 0U)) {
         state->ch7_sync_trigger_latched = 1U;
 
+        // if (ch6_val == 0) {
+        //     AutoControl_RuninitialCubeGrabPose();
+        // } else if (ch6_val == 1) {
+        //     AutoControl_RunHighCubeGrabPose();
+        // } else if (ch6_val == 2) {
+        //     AutoControl_RunLowCubeGrabPose();
+        // } else if (ch6_val == 3) {
+        //     AutoControl_RunTranCubeGrabPose();
+        // } else if (ch6_val == 4) {
+        //     AutoControl_RunPUTmidCubeGrabPose();
+        // } else if (ch6_val == 5) {
+        //     AutoControl_RunPutCubeGrabPose();
+        // }
         if (ch6_val == 0) {
-            AutoControl_RuninitialCubeGrabPose();
+            
         } else if (ch6_val == 1) {
-            AutoControl_RunHighCubeGrabPose();
+            AutoControl_RuninitialCubeGrabPose();
         } else if (ch6_val == 2) {
-            AutoControl_RunLowCubeGrabPose();
+            AutoControl_RunPUThighCubeGrabPose();
         } else if (ch6_val == 3) {
-            AutoControl_RunTranCubeGrabPose();
-        } else if (ch6_val == 4) {
             AutoControl_RunPUTmidCubeGrabPose();
+        } else if (ch6_val == 4) {
+            AutoControl_RunTranCubeGrabPose();
         } else if (ch6_val == 5) {
             AutoControl_RunPutCubeGrabPose();
         }
+        
     } else if (ch7_val != 3) {
         state->ch7_sync_trigger_latched = 0U;
     }

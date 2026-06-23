@@ -15,6 +15,7 @@
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
 #define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
 #define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机半速，自动抬升流程使用 */
+#define AUTO_LIFT_CHASSIS_FORWARD_SPEED 350  /* 上楼时麦轮底盘向前速度 */
 #define AUTO_CYLINDER_SETTLE_MS     1150U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
 #define AUTO_DOWN_BRAKE_SPEED       -450      /* 下楼停止前的短时反向刹车速度 */
 #define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
@@ -86,12 +87,19 @@
 #define AUTO_CUBE_ZERO_DAMIAO01_MAX_SPEED    3.6f
 
 // 放中间方块姿态：三路达妙目标位置与速度。未完善
-#define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS -14.5f
+#define AUTO_CUBE_PUTMID_DAMIAO03_TARGET_POS -15.5f
 #define AUTO_CUBE_PUTMID_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTMID_DAMIAO02_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTMID_DAMIAO01_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED  3.6f
+// 放中间方块姿态：三路达妙目标位置与速度。未完善
+#define AUTO_CUBE_PUTHIGH_DAMIAO03_TARGET_POS -17.5f
+#define AUTO_CUBE_PUTHIGH_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUTHIGH_DAMIAO02_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTHIGH_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
+#define AUTO_CUBE_PUTHIGH_DAMIAO01_TARGET_POS 0.0f
+#define AUTO_CUBE_PUTHIGH_DAMIAO01_MAX_SPEED  3.6f
 
 typedef enum
 {
@@ -482,7 +490,19 @@ void AutoControl_RunPUTmidCubeGrabPose(void)
         AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED
     );
 }
-
+void AutoControl_RunPUThighCubeGrabPose(void)
+{
+    /* 放高处方块姿态：只下发 0x03、0x02，0x01 由 ch9 控制。 */
+    AutoControl_SendDamiaoTargetsOnce(
+        AUTO_CUBE_PUTHIGH_DAMIAO03_TARGET_POS,
+        AUTO_CUBE_PUTHIGH_DAMIAO03_MAX_SPEED,
+        AUTO_CUBE_PUTHIGH_DAMIAO02_TARGET_POS,
+        AUTO_CUBE_PUTHIGH_DAMIAO02_MAX_SPEED,
+        0U,
+        AUTO_CUBE_PUTHIGH_DAMIAO01_TARGET_POS,
+        AUTO_CUBE_PUTHIGH_DAMIAO01_MAX_SPEED
+    );
+}
 uint8_t AutoControl_IsMotionRunning(void)
 {
     return ((s_lift_state != AUTO_LIFT_IDLE) || (s_down_state != AUTO_DOWN_IDLE)) ? 1U : 0U;
@@ -523,6 +543,7 @@ void AutoControl_Process(void)
 
         case AUTO_LIFT_WAIT_SETTLE:
             /* 气缸建立时间内持续保持 ID5 小轮停止，避免被主循环其它逻辑改写。 */
+            AutoControl_SetChassisSpeedCmd(AUTO_LIFT_CHASSIS_FORWARD_SPEED);
             motor3508_group.motors[4].target_speed = 0;
             if ((uint32_t)(now - s_lift_state_tick) >= AUTO_CYLINDER_SETTLE_MS)
             {
@@ -535,6 +556,7 @@ void AutoControl_Process(void)
         {
             uint16_t height_mm = tinyf6_distance;
             /* 上楼流程执行期间，每个周期持续写入 ID5 小轮自动速度。 */
+            AutoControl_SetChassisSpeedCmd(AUTO_LIFT_CHASSIS_FORWARD_SPEED);
             motor3508_group.motors[4].target_speed = AUTO_ID5_HALF_NEG_SPEED;
             if (s_lift_started_drop_detect == 0U)
             {
