@@ -50,6 +50,7 @@ typedef enum {
 typedef struct {
     uint8_t cube_lift_ref_inited;
     uint8_t ch7_sync_trigger_latched;
+    uint8_t chassis_hold_enabled;
     uint8_t chassis_hold_ref_inited;
     RC_InputSource_t last_input_source;
 } MotorControlState;
@@ -387,6 +388,7 @@ static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSou
         AutoControl_ResetSuctionRotateByCh9();
 
         if (input_source == RC_INPUT_SOURCE_SAFE) {
+            state->chassis_hold_enabled = 0U;
             AutoControl_AbortAll();
         }
 
@@ -471,24 +473,25 @@ static void MotorControl_UpdatePfActuators(void)
  */
 static uint8_t MotorControl_RunModeActions(MotorControlState *state)
 {
-    uint8_t chassis_hold_enable = 0U;
-
     if (state == NULL) {
         return 0U;
     }
 
     if (MODE == MODE_LIFT_CONTROL) {
-        chassis_hold_enable = MotorControl_RunLiftMode(state);
+        MotorControl_RunLiftMode(state);
     } else if (MODE == MODE_CUBE) {
         MotorControl_RunCubeMode(state);
+        AutoControl_ChannelEdgeDetect_Update(7U, RC_Receive_ch(7));
     } else if (MODE == MODE_WEAPON) {
         MotorControl_RunWeaponMode(state);
+        AutoControl_ChannelEdgeDetect_Update(7U, RC_Receive_ch(7));
     } else {
         state->cube_lift_ref_inited = 0U;
         state->ch7_sync_trigger_latched = 0U;
+        AutoControl_ChannelEdgeDetect_Update(7U, RC_Receive_ch(7));
     }
 
-    return chassis_hold_enable;
+    return state->chassis_hold_enabled;
 }
 
 /*
@@ -500,7 +503,6 @@ static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
     int16_t ch7_val = RC_Receive_ch(7);
     int16_t ch6_val = RC_Receive_ch(6);
     uint8_t ch7_edge = AutoControl_ChannelEdgeDetect_Update(7U, ch7_val);
-    uint8_t chassis_hold_enable = (ch6_val == 2) ? 1U : 0U;
 
     state->cube_lift_ref_inited = 0U;
     if (ch7_edge == AUTO_EDGE_RISING) {
@@ -508,10 +510,14 @@ static uint8_t MotorControl_RunLiftMode(MotorControlState *state)
             AutoControl_RunLiftUntilHeightDrop();
         } else if (ch6_val == 3) {
             AutoControl_RunDownstairs();
+        } else if (ch6_val == 2) {
+            state->chassis_hold_enabled = 1U;
         }
+    } else if ((ch7_edge == AUTO_EDGE_FALLING) && (ch6_val == 2)) {
+        state->chassis_hold_enabled = 0U;
     }
 
-    return chassis_hold_enable;
+    return state->chassis_hold_enabled;
 }
 
 /*
@@ -526,32 +532,34 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
     if ((ch7_val == 3) && (state->ch7_sync_trigger_latched == 0U)) {
         state->ch7_sync_trigger_latched = 1U;
 
+        if (ch6_val == 0) {
+            AutoControl_RuninitialCubeGrabPose();
+        } else if (ch6_val == 1) {
+            AutoControl_RunHighCubeGrabPose();
+        } else if (ch6_val == 2) {
+            AutoControl_RunLowCubeGrabPose();
+        } else if (ch6_val == 3) {
+            AutoControl_RunTranCubeGrabPose();
+        } else if (ch6_val == 4) {
+            AutoControl_RunPUTmidCubeGrabPose();
+        } else if (ch6_val == 5) {
+            AutoControl_RunPutCubeGrabPose();
+        } else if (ch6_val == 6) {
+            AutoControl_RunPUThighCubeGrabPose();
+        }
         // if (ch6_val == 0) {
-        //     AutoControl_RuninitialCubeGrabPose();
+            
         // } else if (ch6_val == 1) {
-        //     AutoControl_RunHighCubeGrabPose();
+        //     AutoControl_RuninitialCubeGrabPose();
         // } else if (ch6_val == 2) {
-        //     AutoControl_RunLowCubeGrabPose();
+        //     AutoControl_RunPUThighCubeGrabPose();
         // } else if (ch6_val == 3) {
-        //     AutoControl_RunTranCubeGrabPose();
-        // } else if (ch6_val == 4) {
         //     AutoControl_RunPUTmidCubeGrabPose();
+        // } else if (ch6_val == 4) {
+        //     AutoControl_RunTranCubeGrabPose();
         // } else if (ch6_val == 5) {
         //     AutoControl_RunPutCubeGrabPose();
         // }
-        if (ch6_val == 0) {
-            
-        } else if (ch6_val == 1) {
-            AutoControl_RuninitialCubeGrabPose();
-        } else if (ch6_val == 2) {
-            AutoControl_RunPUThighCubeGrabPose();
-        } else if (ch6_val == 3) {
-            AutoControl_RunPUTmidCubeGrabPose();
-        } else if (ch6_val == 4) {
-            AutoControl_RunTranCubeGrabPose();
-        } else if (ch6_val == 5) {
-            AutoControl_RunPutCubeGrabPose();
-        }
         
     } else if (ch7_val != 3) {
         state->ch7_sync_trigger_latched = 0U;
