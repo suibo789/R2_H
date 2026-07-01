@@ -163,16 +163,20 @@ void CommCan_SetVelKiParam(uint16_t dev_addr, float target_param);
 void CommCan_SetIq(uint16_t dev_addr, float target_Iq);
 void CommCan_SetVelocity(uint16_t dev_addr, float target_vel);
 void CommCan_SetAbsPosition_Count(uint16_t dev_addr, int32_t target_pos);
+int32_t CommCan_DegreeToPositionCount(float target_deg);
+float CommCan_PositionCountToDegree(int32_t target_count);
+uint32_t CommCan_GetPositionRxCount(void);
+uint8_t CommCan_GetCachedPosition_Degree(float *position_deg);
 
 /*
- * 按“角度 + 最大速度”执行 4305 绝对位置控制。
+ * 按“角度 + 最大速度”执行 4305 相对位置控制。
  *
  * dev_addr:
  *   CAN 标准帧设备 ID，范围 0x000~0x7FF；当前 4305 ID 由上层传入。
  *
  * target_deg:
- *   目标绝对角度，单位为度，可正可负。0 度对应最近一次
- *   CommCan_SetZeroByCurrentRawAngle() 设置的零点。
+ *   相对当前位置的目标角度增量，单位为度，可正可负。
+ *   0 度表示保持当前位置；-90 度表示相对当前位置反向旋转 90 度。
  *   换算关系为 1 圈 = 360 度 = 16384 Counts。
  *   本函数内部会四舍五入为 int32_t Count，因此理论输入范围约为
  *   -47185920.0 度 ~ +47185920.0 度；实际可用范围还受机械限位、
@@ -180,13 +184,15 @@ void CommCan_SetAbsPosition_Count(uint16_t dev_addr, int32_t target_pos);
  *
  * max_speed_rpm:
  *   位置模式最大速度，单位 rpm。建议传非负值；若传负值，本函数会取绝对值。
- *   方向不由速度正负决定，只由 target_deg 相对当前位置/零点的位置决定。
+ *   方向不由速度正负决定，只由 target_deg 的正负决定。
  *
  * 功能:
  *   先调用 CommCan_SetPosCtrlMaxVelocity() 设置位置模式最大速度，
- *   再调用 CommCan_SetAbsPosition_Count() 下发绝对位置目标。
+ *   再通过 0xC3 命令下发相对位置目标，CAN 帧 DLC=5，
+ *   [0] 为命令码 0xC3，[1]-[4] 为 int32_t Count。
  */
 void CommCan_SetAbsPosition_Degree(uint16_t dev_addr, float target_deg, float max_speed_rpm);
+void CommCan_SetAbsPositionTarget_Degree(uint16_t dev_addr, float target_deg, float max_speed_rpm);
 
 void CommCan_SetRelateive_Count(uint16_t dev_addr, int32_t target_pos);
 void CommCan_ShortestHomePosition(uint16_t dev_addr);

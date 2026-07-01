@@ -52,6 +52,8 @@ typedef struct {
     uint8_t ch7_sync_trigger_latched;
     uint8_t chassis_hold_enabled;
     uint8_t chassis_hold_ref_inited;
+    int8_t weapon_ch1_last_dir;
+    uint8_t weapon_ch1_positive_seen;
     RC_InputSource_t last_input_source;
 } MotorControlState;
 
@@ -76,6 +78,11 @@ typedef struct {
 #define MONITOR_TASK_PERIOD_MS         20U       // 达妙反馈刷新与打印周期(ms)
 #define NET_CTRL_TIMEOUT_MS            500U      // 上位机网络控制超时阈值(ms)
 #define IR_SENSOR_OFFLINE_TIMEOUT_MS   500U      // 红外传感器离线判断阈值(ms)
+#define MOTOR4305_CH1_DEADBAND         50       // 武器模式 ch1 触发死区
+#define MOTOR4305_POSITION_SPEED_RPM   90.0f     // 4305 位置环最大速度(rpm)
+#define MOTOR4305_TARGET_OFFSET_DEG    (-90.0f)  // 角度二 = 角度一 - 90 度
+#define MOTOR4305_POS_READ_STEP_MS     5U        // 上电读取 4305 位置的轮询间隔(ms)
+#define MOTOR4305_POS_READ_TIMEOUT_MS  100U      // 上电读取 4305 位置的最长等待(ms)
 
 
 #define WHEEL_RADIUS                   0.076f    // 底盘轮子半径(m)
@@ -135,6 +142,9 @@ volatile int32_t g_current_pressure = 0;
 volatile int16_t g_current_temperature = 0;
 SystemMode MODE = MODE_LIFT_CONTROL;//初始化为升降模式
 static const int8_t CHASSIS_MOTOR_DIR[CHASSIS_MOTOR_COUNT] = {-1, -1, 1, 1}; // 底盘电机方向修正[左前,右前,左后,右后]
+static float s_motor4305_angle_one_deg = 0.0f;
+static float s_motor4305_angle_two_deg = MOTOR4305_TARGET_OFFSET_DEG;
+static uint8_t s_motor4305_poweron_angle_ready = 0U;
 /* USER CODE END Variables */
 
 /* 通信任务句柄与属性 */
@@ -195,6 +205,7 @@ const osThreadAttr_t Motor4305ZeroTask_attributes = {
 /* USER CODE BEGIN FunctionPrototypes */
 static void MotorControl_ResetPidState(PID_HandleTypeDef *pid);
 static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *motor);
+static void MotorControl_InitMotor4305PowerOnAngle(void);
 static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSource_t input_source);
 static void MotorControl_UpdateMode(RC_InputSource_t input_source);
 static void MotorControl_UpdatePfActuators(void);
@@ -371,6 +382,35 @@ static int32_t MotorControl_GetMotorAngleDeg(const Motor3508_HandleTypeDef *moto
 }
 
 /*
+ * 上电读取一次 4305 多圈位置：
+ * 角度一保存当前角度，角度二为角度一 - 90 度，供武器模式 ch1 位置环使用。
+ */
+static void MotorControl_InitMotor4305PowerOnAngle(void)
+{
+    uint32_t rx_count_before = CommCan_GetPositionRxCount();
+    uint32_t waited_ms = 0U;
+    float position_deg = 0.0f;
+
+    s_motor4305_poweron_angle_ready = 0U;
+
+    CommCan_GetPosition(MOTOR4305_CAN_ID);
+    while ((waited_ms < MOTOR4305_POS_READ_TIMEOUT_MS) &&
+           (CommCan_GetPositionRxCount() == rx_count_before)) {
+        osDelay(MOTOR4305_POS_READ_STEP_MS);
+        waited_ms += MOTOR4305_POS_READ_STEP_MS;
+    }
+
+    if (CommCan_GetCachedPosition_Degree(&position_deg) != 0U) {
+        s_motor4305_angle_one_deg = position_deg;
+    } else {
+        s_motor4305_angle_one_deg = 0.0f;
+    }
+
+    s_motor4305_angle_two_deg = s_motor4305_angle_one_deg + MOTOR4305_TARGET_OFFSET_DEG;
+    s_motor4305_poweron_angle_ready = 1U;
+}
+
+/*
  * 处理输入源切换带来的状态复位。
  * 输入源变化时清边沿检测和一次性触发锁存；进入 SAFE 时停止自动动作并关闭 PF0/PF1/PF3。
  */
@@ -385,6 +425,7 @@ static void MotorControl_HandleInputSource(MotorControlState *state, RC_InputSou
         AutoControl_ChannelEdgeDetect_Reset(7U);
         state->ch7_sync_trigger_latched = 0U;
         state->chassis_hold_ref_inited = 0U;
+        state->weapon_ch1_last_dir = 0;
         AutoControl_ResetSuctionRotateByCh9();
 
         if (input_source == RC_INPUT_SOURCE_SAFE) {
@@ -478,8 +519,10 @@ static uint8_t MotorControl_RunModeActions(MotorControlState *state)
     }
 
     if (MODE == MODE_LIFT_CONTROL) {
+        state->weapon_ch1_last_dir = 0;
         MotorControl_RunLiftMode(state);
     } else if (MODE == MODE_CUBE) {
+        state->weapon_ch1_last_dir = 0;
         MotorControl_RunCubeMode(state);
         AutoControl_ChannelEdgeDetect_Update(7U, RC_Receive_ch(7));
     } else if (MODE == MODE_WEAPON) {
@@ -488,6 +531,7 @@ static uint8_t MotorControl_RunModeActions(MotorControlState *state)
     } else {
         state->cube_lift_ref_inited = 0U;
         state->ch7_sync_trigger_latched = 0U;
+        state->weapon_ch1_last_dir = 0;
         AutoControl_ChannelEdgeDetect_Update(7U, RC_Receive_ch(7));
     }
 
@@ -573,16 +617,50 @@ static void MotorControl_RunCubeMode(MotorControlState *state)
 static void MotorControl_RunWeaponMode(MotorControlState *state)
 {
     int16_t ch1_val = RC_Receive_ch(1);
+    int8_t ch1_dir = 0;
 
     if (state != NULL) {
         state->cube_lift_ref_inited = 0U;
         state->ch7_sync_trigger_latched = 0U;
     }
 
-    if (ch1_val > 0) {
-        CommCan_SetAbsPosition_Degree(MOTOR4305_CAN_ID,0,90);
-    } else if (ch1_val < 0) {
-        CommCan_SetAbsPosition_Degree(MOTOR4305_CAN_ID,-90,90);
+    if (ch1_val > MOTOR4305_CH1_DEADBAND) {
+        ch1_dir = 1;
+    } else if (ch1_val < -MOTOR4305_CH1_DEADBAND) {
+        ch1_dir = -1;
+    }
+
+    if (state == NULL) {
+        return;
+    }
+
+    if (ch1_dir == 0) {
+        state->weapon_ch1_last_dir = 0;
+        return;
+    }
+
+    if (ch1_dir == state->weapon_ch1_last_dir) {
+        return;
+    }
+
+    state->weapon_ch1_last_dir = ch1_dir;
+
+    if (s_motor4305_poweron_angle_ready == 0U) {
+        MotorControl_InitMotor4305PowerOnAngle();
+    }
+
+    if (ch1_dir > 0) {
+        CommCan_SetAbsPositionTarget_Degree(
+            MOTOR4305_CAN_ID,
+            s_motor4305_angle_one_deg,
+            MOTOR4305_POSITION_SPEED_RPM
+        );
+    } else {
+        CommCan_SetAbsPositionTarget_Degree(
+            MOTOR4305_CAN_ID,
+            s_motor4305_angle_two_deg,
+            MOTOR4305_POSITION_SPEED_RPM
+        );
     }
 }
 
@@ -869,7 +947,7 @@ void MotorControlTaskFunction(void *argument) {
 
     /* 调度周期 */
     const TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_TASK_PERIOD_MS);
-    TickType_t xLastWakeTime = xTaskGetTickCount();
+    TickType_t xLastWakeTime;
 
     /* 控制状态 */
     MotorControlState state = {0};
@@ -882,6 +960,8 @@ void MotorControlTaskFunction(void *argument) {
 
     (void)argument;
     state.last_input_source = RC_INPUT_SOURCE_SAFE;
+    MotorControl_InitMotor4305PowerOnAngle();
+    xLastWakeTime = xTaskGetTickCount();
 
     for(;;) {
         input_source = RC_GetInputSource();

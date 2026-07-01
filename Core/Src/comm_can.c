@@ -26,6 +26,7 @@ CanRxMessage_t CanRxMessage;
 uint8_t canTxBuf[8] = {0};
 
 static uint16_t s_comm_can_rx_dev_id = COMM_CAN_DEFAULT_RX_ID;
+static volatile uint32_t s_comm_can_position_rx_count = 0U;
 
 static void _Transmit(CAN_HandleTypeDef *canHandle,
                       uint16_t dev_id,
@@ -253,19 +254,57 @@ void CommCan_SetAbsPosition_Count(uint16_t dev_addr, int32_t target_pos)
     _Transmit(CAN_POINTER_COMM, dev_addr, eCAN_SetAbsPosCtrlTragetVal, 4, (uint8_t *)&target_pos);
 }
 
+int32_t CommCan_DegreeToPositionCount(float target_deg)
+{
+    float target_count_f = target_deg * (POSITION_COUNTS_PER_REV / DEGREES_PER_REV);
+
+    return (target_count_f >= 0.0f) ?
+           (int32_t)(target_count_f + 0.5f) :
+           (int32_t)(target_count_f - 0.5f);
+}
+
+float CommCan_PositionCountToDegree(int32_t target_count)
+{
+    return ((float)target_count) * (DEGREES_PER_REV / POSITION_COUNTS_PER_REV);
+}
+
+uint32_t CommCan_GetPositionRxCount(void)
+{
+    return s_comm_can_position_rx_count;
+}
+
+uint8_t CommCan_GetCachedPosition_Degree(float *position_deg)
+{
+    if (position_deg == NULL) {
+        return 0U;
+    }
+
+    *position_deg = CommCan_PositionCountToDegree(
+        MOTOR4305_CANBACK_DATA.CAN_GetPosition.MultiAbsPosCtrlTragetVal
+    );
+
+    return (s_comm_can_position_rx_count != 0U) ? 1U : 0U;
+}
+
 /*
- * 绝对角度位置控制。
- * target_deg 单位为度，可正可负；0 度为已设置的 4305 零点。
+ * 角度相对位置控制。
+ * target_deg 单位为度，可正可负；0 度表示当前位置保持。
  * max_speed_rpm 单位为 rpm，负数会自动取绝对值。
- * 内部换算：360 度 = 16384 Counts，然后先设置最大速度，再下发绝对位置。
+ * 内部换算：360 度 = 16384 Counts，然后先设置最大速度，再用 0xC3 下发相对位置。
  */
 void CommCan_SetAbsPosition_Degree(uint16_t dev_addr, float target_deg, float max_speed_rpm)
 {
-    float target_count_f = target_deg * (POSITION_COUNTS_PER_REV / DEGREES_PER_REV);
     float speed_rpm = (max_speed_rpm >= 0.0f) ? max_speed_rpm : -max_speed_rpm;
-    int32_t target_count = (target_count_f >= 0.0f) ?
-                           (int32_t)(target_count_f + 0.5f) :
-                           (int32_t)(target_count_f - 0.5f);
+    int32_t target_count = CommCan_DegreeToPositionCount(target_deg);
+
+    CommCan_SetPosCtrlMaxVelocity(dev_addr, speed_rpm);
+    CommCan_SetRelateive_Count(dev_addr, target_count);
+}
+
+void CommCan_SetAbsPositionTarget_Degree(uint16_t dev_addr, float target_deg, float max_speed_rpm)
+{
+    float speed_rpm = (max_speed_rpm >= 0.0f) ? max_speed_rpm : -max_speed_rpm;
+    int32_t target_count = CommCan_DegreeToPositionCount(target_deg);
 
     CommCan_SetPosCtrlMaxVelocity(dev_addr, speed_rpm);
     CommCan_SetAbsPosition_Count(dev_addr, target_count);
@@ -456,6 +495,7 @@ void CommCan_ParseRxFrame(CAN_HandleTypeDef *canHandle,
         case eCAN_ShortestHomePosition:
             memcpy(&MOTOR4305_CANBACK_DATA.CAN_GetPosition.SingleAbsPosCtrlTragetVal, &(CanRxMessage.canRxBuf[1]), sizeof(MOTOR4305_CANBACK_DATA.CAN_GetPosition.SingleAbsPosCtrlTragetVal));
             memcpy(&MOTOR4305_CANBACK_DATA.CAN_GetPosition.MultiAbsPosCtrlTragetVal, &(CanRxMessage.canRxBuf[3]), sizeof(MOTOR4305_CANBACK_DATA.CAN_GetPosition.MultiAbsPosCtrlTragetVal));
+            s_comm_can_position_rx_count++;
             break;
 
         case eCAN_GetConfigMitCtrlModePara:
