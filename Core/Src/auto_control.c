@@ -14,10 +14,10 @@
  */
 #define AUTO_HEIGHT_START_MM        250U     /* 高度上阈值(mm)*/
 #define AUTO_HEIGHT_END_MM          150U     /* 高度下阈值(mm)*/
-#define AUTO_ID5_HALF_NEG_SPEED     (2500)  /* ID5 小轮电机半速，自动抬升流程使用 */
+#define AUTO_ID5_HALF_NEG_SPEED     (3000)  /* ID5 小轮电机半速，自动抬升流程使用 */
 #define AUTO_LIFT_CHASSIS_FORWARD_SPEED 350  /* 上楼时麦轮底盘向前速度 */
 #define AUTO_CYLINDER_SETTLE_MS     1150U     /* 上下楼梯气缸(PF0)动作后的稳定等待时间(ms) */
-#define AUTO_DOWN_BRAKE_SPEED       -450      /* 下楼停止前的短时反向刹车速度 */
+#define AUTO_DOWN_BRAKE_SPEED       250       /* 下楼停止前 ID5 小轮短时反向急停速度 */
 #define AUTO_DOWN_BRAKE_MS          120U     /* 反向刹车脉冲持续时间(ms) */
 
 // 三个达妙电机的单次位置控制参数。
@@ -93,8 +93,8 @@
 #define AUTO_CUBE_PUTMID_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTMID_DAMIAO01_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTMID_DAMIAO01_MAX_SPEED  3.6f
-// 放中间方块姿态：三路达妙目标位置与速度。未完善
-#define AUTO_CUBE_PUTHIGH_DAMIAO03_TARGET_POS -22.0f
+// 放高处方块姿态：三路达妙目标位置与速度。未完善
+#define AUTO_CUBE_PUTHIGH_DAMIAO03_TARGET_POS -18.5f
 #define AUTO_CUBE_PUTHIGH_DAMIAO03_MAX_SPEED  AUTO_DAMIAO03_DEFAULT_MAX_SPEED
 #define AUTO_CUBE_PUTHIGH_DAMIAO02_TARGET_POS 0.0f
 #define AUTO_CUBE_PUTHIGH_DAMIAO02_MAX_SPEED  AUTO_DAMIAO02_DEFAULT_MAX_SPEED
@@ -633,11 +633,13 @@ void AutoControl_Process(void)
             break;
 
         case AUTO_DOWN_BRAKE_PULSE:
-            /* 停止瞬间先给短时反向扭矩，帮助及时刹住底盘。 */
-            AutoControl_SetChassisSpeedCmd(AUTO_DOWN_BRAKE_SPEED);
+            /* 停止瞬间先给 ID5 小轮短时反向扭矩，帮助及时急停。 */
+            AutoControl_SetChassisSpeedCmd(0);
+            motor3508_group.motors[4].target_speed = AUTO_DOWN_BRAKE_SPEED;
             if ((uint32_t)(now - s_down_state_tick) >= AUTO_DOWN_BRAKE_MS)
             {
                 AutoControl_SetChassisSpeedCmd(0);
+                motor3508_group.motors[4].target_speed = 0;
                 s_down_state = AUTO_DOWN_IDLE;
             }
             break;

@@ -88,7 +88,7 @@ typedef struct {
 #define WHEEL_RADIUS                   0.076f    // 底盘轮子半径(m)
 #define WHEEL_ROT_RADIUS               0.347f    // 底盘旋转半径(m)
 #define WHEEL_CIRCUMFERENCE            (2.0f * 3.14159f * WHEEL_RADIUS) // 轮子周长(m)
-#define MAX_LINEAR_SPEED               3.0f      // 最大线速度(m/s)
+#define MAX_LINEAR_SPEED               4.0f      // 最大线速度(m/s)
 #define MAX_ANGULAR_SPEED              2.0f      // 最大旋转角速度(rad/s，保留调试用)
 #define RC_MID                         992       // 遥控器通道中点值
 #define RC_STICK_FULL_SCALE            600.0f    // 摇杆满量程映射基准
@@ -96,7 +96,7 @@ typedef struct {
 #define CH_VY                          0U        // 左右平移通道
 #define CH_VW                          3U        // 遥控器旋转通道
 #define CHASSIS_MOTOR_COUNT            4U        // 底盘电机数量(ID1-ID4)
-#define CHASSIS_SPEED_LIMIT_DPS        6500      // 底盘电机目标速度限幅(dps)
+#define CHASSIS_SPEED_LIMIT_DPS        8000      // 底盘电机目标速度限幅(dps)
 #define ID5_SPEED_LIMIT_DPS            5000      // ID5小轮电机速度限幅(dps)
 
 #define YAW_LOCK_ERR_DEADBAND_CDEG     8         // 航向误差死区(0.08度)
