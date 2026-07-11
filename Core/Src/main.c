@@ -26,6 +26,7 @@
 #include "cmsis_os.h"
 #include "can.h"
 #include "dma.h"
+#include "i2c.h"
 #include "usart.h"
 #include "gpio.h"
 
@@ -104,6 +105,7 @@ int main(void)
   MX_DMA_Init();
   MX_USART3_UART_Init();
   MX_USART6_UART_Init();
+  MX_I2C1_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();  // 初始化CAN2
   CommCan_Init();

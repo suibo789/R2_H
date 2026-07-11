@@ -38,6 +38,7 @@ extern I2C_HandleTypeDef hi2c1;
 
 /* USER CODE BEGIN Private defines */
 unsigned char xgzp6847_wait(void);
+unsigned char xgzp6847_read_sample(int32_t *pressure_kpa, int16_t *temperature_c);
 int xgzp6847_read_pressure(void);
 short xgzp6847_read_temperature(void);
 

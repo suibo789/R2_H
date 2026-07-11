@@ -288,7 +288,7 @@ void NVIC_Configuration(void)
 
 
 
-/* Start TIM2 base interrupt (configuration is generated elsewhere). */
+/* TIM2 is not configured here; periodic telemetry uses HAL_GetTick(). */
 void Timer2_Init_Config(void)
 {
 //    TIM_ClockConfigTypeDef sClockSourceConfig = {0};
@@ -314,8 +314,6 @@ void Timer2_Init_Config(void)
 //    
 
 //    HAL_TIM_Base_Start_IT(&htim2);
-
-	HAL_TIM_Base_Start_IT(&htim2);
 
 }
 

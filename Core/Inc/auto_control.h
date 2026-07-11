@@ -79,6 +79,7 @@ void AutoControl_RunPUTmidCubeGrabPose(void);
 /* 终止自动上下楼流程，并关闭相关气动输出和速度指令 */
 
 void AutoControl_RunPUThighCubeGrabPose(void);//放高处方块姿态
+void AutoControl_RunPUThighReserveCubeGrabPose(void);//ch6=7 特殊放置姿态
 
 void AutoControl_AbortAll(void);
 
